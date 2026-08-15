@@ -8,14 +8,22 @@
 
 ## RealTime OS
 
-## Busses and Protocols
+## Buses and Protocols
+
+- [Buses](./protocolls/Buses.md)
 
 ## Hardware
 
 ## Tools
 
+- [Architecture](./tools/architecture.md)
+
 ## Compliance
 
 - [OSS Qualification](./compliance/OSS_Qualification.md)
 - [SBOM](./compliance/SBOM.md)
-- [Norms](./compliance/Norms.md)
+- [Standards](./compliance/Standards.md)
+
+---
+
+[Glossary](./Glossary.md)
