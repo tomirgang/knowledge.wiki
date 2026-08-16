@@ -3,6 +3,7 @@
 ## Linux
 
 - [CVE Monitoring](./linux/CVE_Monitoring.md)
+- [Maintenance](./linux/Mainteannce.md)
 
 ### Hyprland
 
@@ -26,6 +27,7 @@
 
 ## Compliance
 
+- [OSS Qualification Talk](./compliance/OSS_Qualification_Talk.md)
 - [OSS Qualification](./compliance/OSS_Qualification.md)
 - [SBOM](./compliance/SBOM.md)
 - [Standards](./compliance/Standards.md)

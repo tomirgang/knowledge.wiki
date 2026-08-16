@@ -1,2 +1,82 @@
 # Glossary
 
+## C
+
+### CISA KEV
+
+Der **[KEV-Katalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)** (*Known Exploited Vulnerabilities*) der US-Behörde CISA listet Schwachstellen, für die eine **tatsächliche Ausnutzung in freier Wildbahn belegt** ist. Aufnahmekriterien sind eine zugewiesene CVE-ID, belastbare Evidenz aktiver Ausnutzung und eine verfügbare Gegenmaßnahme.
+
+- **Charakter:** Keine Bewertung, sondern eine Beobachtungsliste: binär und faktenbasiert. Für US-Bundesbehörden gilt über die [BOD 22-01](https://www.cisa.gov/news-events/directives/bod-22-01-reducing-significant-risk-known-exploited-vulnerabilities) eine verbindliche Remediation-Frist; für alle anderen ist der Katalog eine freiwillige, aber sehr präzise Priorisierungsquelle.
+- **Einordnung:** Der Katalog ist bewusst klein (Größenordnung ~1.300 Einträge) und deckt nur einen Bruchteil aller CVEs ab. Ein KEV-Treffer ist ein starkes Eskalationssignal, ein Nicht-Treffer aber **keine** Entwarnung, die Aufnahme erfolgt reaktiv, also nach Beobachtung der Ausnutzung.
+- **Praxis:** Als Override-Regel im Triage-Prozess verwenden: KEV-Treffer in der [SBOM](./compliance/SBOM.md) eskalieren unabhängig vom [CVSS](#cvss-40)-Score. Vor der Eskalation trotzdem gegen [VEX](#vex--openvex) prüfen. Eine ausgenutzte Schwachstelle in einer nicht erreichbaren Komponente bleibt irrelevant.
+
+Siehe auch: [EPSS](#epss), [SSVC](#ssvc), [Maintenance](./linux/Maintenance.md)
+
+### CVSS 4.0
+
+Das **[Common Vulnerability Scoring System](https://www.first.org/cvss/v4-0/)** in Version 4.0 (FIRST, veröffentlicht November 2023) bewertet die **technische Schwere** einer Schwachstelle auf einer Skala von 0,0 bis 10,0. Es misst damit den potenziellen Schaden, ausdrücklich **nicht** die Wahrscheinlichkeit einer Ausnutzung und nicht das Risiko im konkreten Einsatzkontext.
+
+- **Metrikgruppen:** Base (**CVSS-B**), Threat (**CVSS-BT**), Environmental (**CVSS-BE**) und Supplemental. Die neue Nomenklatur soll klarstellen, dass ein nackter Base-Score ein unvollständiger Wert ist.
+- **Neuerungen gegenüber 3.1:** Aufspaltung der Auswirkungen in *Vulnerable System* und *Subsequent System*, neue Metriken `Attack Requirements` (AT) und `User Interaction` (Passive/Active), Ersatz der Temporal- durch die Threat-Metrik mit `Exploit Maturity` (E), sowie Supplemental-Metriken wie `Safety` (S), `Automatable` (AU) und `Recovery` (R). Die Safety-Metrik ist für Automotive und Medizintechnik besonders relevant.
+- **Grenzen in der Praxis:** Für Embedded Linux ist der Base-Score allein irreführend, weil er Kernel-Konfiguration, deaktivierte Subsysteme und fehlende Angriffspfade nicht kennt. Seit der Kernel eigene CNA ist, sind Schwellenwert-Policies („alles ab 7.0 muss gepatcht werden") mengenmäßig nicht mehr durchhaltbar.
+- **Konsequenz:** CVSS als *eine* Eingangsgröße verwenden und mit [EPSS](#epss), [CISA KEV](#cisa-kev) und [SSVC](#ssvc) zu einer Priorisierung zusammenführen, nicht als alleiniges Steuerungsmaß.
+
+Siehe auch: [Maintenance](./linux/Maintenance.md)
+
+## E
+
+### EPSS
+
+Das **[Exploit Prediction Scoring System](https://www.first.org/epss/)** (FIRST) schätzt datengetrieben die **Wahrscheinlichkeit, dass eine Schwachstelle innerhalb der nächsten 30 Tage ausgenutzt wird**. Es beantwortet damit die Frage, die [CVSS](#cvss-40) offen lässt.
+
+- **Ausgabewerte:** Eine Wahrscheinlichkeit zwischen 0 und 1 sowie ein Perzentil-Rang relativ zu allen bewerteten CVEs. Das Modell (aktuell v4) wird **täglich** neu berechnet und speist sich aus Exploit-Code-Verfügbarkeit, Scanner-/Honeypot-Telemetrie und Schwachstellen-Metadaten.
+- **Kernaussage:** Die Verteilung ist extrem schief, nur ein einstelliger Prozentsatz aller CVEs erreicht nennenswerte Werte. Eine Priorisierung nach EPSS deckt bei gleichem Aufwand deutlich mehr tatsächlich ausgenutzte Schwachstellen ab als eine Priorisierung nach CVSS-Schwellwert.
+- **Grenzen:** EPSS ist eine globale Aussage über das Internet, kein Aussage über das konkrete Produkt. Ein Gerät ohne exponierte Netzwerkdienste ist von einem hohen EPSS-Wert unter Umständen gar nicht betroffen, diese Einordnung leistet erst [VEX](#vex--openvex) bzw. [SSVC](#ssvc).
+- **Praxis:** Der Wert ist volatil und muss regelmäßig neu abgefragt werden; ein zum Release eingefrorener EPSS-Score ist wertlos. Sinnvoll als kontinuierlicher Feed gegen die SBOM-Datenbank.
+
+Siehe auch: [CISA KEV](#cisa-kev), [Maintenance](./linux/Maintenance.md)
+
+## H
+
+### Homologation
+
+**Homologation** (auch *Typgenehmigung* bzw. *Type Approval*) bezeichnet im Automotive-Umfeld den behördlichen Zulassungsprozess, in dem nachgewiesen wird, dass ein Fahrzeugtyp, ein System oder eine Komponente die gesetzlichen Anforderungen des jeweiligen Zielmarktes erfüllt. Erst nach erfolgreicher Homologation darf ein Fahrzeug in einem Markt in Verkehr gebracht werden.
+
+- **Rechtsrahmen EU/UNECE:** In Europa erfolgt die Homologation über die EU-Gesamtfahrzeug-Typgenehmigung (*Whole Vehicle Type Approval*, [Verordnung (EU) 2018/858](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX%3A32018R0858)) sowie über die [UNECE-Regelungen](https://unece.org/transport/vehicle-regulations) (UN-R). Die Genehmigung wird von einer Typgenehmigungsbehörde (in Deutschland dem [KBA](https://www.kba.de/)) auf Basis von Prüfungen eines Technischen Dienstes erteilt.
+- **Abweichende Verfahren:** In den USA gilt statt einer behördlichen Vorabgenehmigung die Selbstzertifizierung gegen die [FMVSS](https://www.nhtsa.gov/laws-regulations/fmvss) mit nachgelagerter Marktüberwachung durch die NHTSA. China (CCC), Japan und weitere Märkte haben eigene Verfahren.
+- **Software-Relevanz:** Für software-definierte Fahrzeuge sind insbesondere [UN-R 155](https://unece.org/transport/documents/2021/03/standards/un-regulation-no-155-cyber-security-and-cyber-security) (Cyber Security Management System, CSMS) und [UN-R 156](https://unece.org/transport/documents/2021/03/standards/un-regulation-no-156-software-update-and-software-update) (Software Update Management System, SUMS) maßgeblich. Sie machen Prozesse für Cybersecurity und Over-the-Air-Updates zur Voraussetzung der Typgenehmigung, Änderungen an Fahrzeugsoftware können damit homologationsrelevant sein und eine erneute Genehmigung erfordern.
+- **Abgrenzung:** Homologation ist ein regulatorischer Zulassungsnachweis gegenüber einer Behörde und damit zu unterscheiden von Prozessreife-Assessments (ASPICE) und Sicherheitsnormen wie [ISO 26262](./compliance/Standards.md), die zwar in die Argumentation einfließen, aber selbst keine Marktzulassung erteilen.
+
+Siehe auch: [Standards](./compliance/Standards.md)
+
+## S
+
+### SSVC
+
+**[Stakeholder-Specific Vulnerability Categorization](https://www.cisa.gov/stakeholder-specific-vulnerability-categorization-ssvc)** (CERT/CC und CISA) ersetzt den numerischen Score durch einen **Entscheidungsbaum**, der zu einer Handlungsempfehlung statt zu einer Zahl führt. SSVC ist damit kein Bewertungs-, sondern ein Priorisierungsverfahren.
+
+- **Ergebniskategorien** (CISA-Baum): `Track`, `Track*`, `Attend`, `Act`. Jede Kategorie ist mit einer erwarteten Reaktionszeit hinterlegt.
+- **Entscheidungspunkte:** *Exploitation* (gespeist aus [CISA KEV](#cisa-kev) und Exploit-Verfügbarkeit), *Automatable*, *Technical Impact* und *Mission & Well-being Impact*. Die Bäume sind stakeholder-spezifisch: Hersteller (*Supplier*), Betreiber (*Deployer*) und Koordinator bewerten dieselbe CVE unterschiedlich.
+- **Vorteil für Embedded:** Der Baum macht produktspezifische Annahmen (kein Multi-User-Betrieb, deaktivierte Subsysteme, keine Netzexposition) zu **dokumentierten Entscheidungspunkten**. Genau das ist die auditfähige, risikobasierte Begründung, die eine reine CVSS-Schwellwert-Policy nicht liefern kann.
+- **Praxis:** Der Baum wird einmal produktspezifisch festgelegt und dann konsistent angewendet; die Nachvollziehbarkeit der Entscheidung ist gegenüber Prüfern der eigentliche Nutzen. [CVSS](#cvss-40), [EPSS](#epss) und KEV liefern die Eingangswerte, SSVC die Entscheidung.
+
+Siehe auch: [Maintenance](./linux/Maintenance.md)
+
+## V
+
+### VEX / OpenVEX
+
+**VEX** (*Vulnerability Exploitability eXchange*) ist ein maschinenlesbares Sicherheitsstatement, mit dem ein Hersteller zu einer konkreten Schwachstelle in einer konkreten Produktversion angibt, **ob das Produkt tatsächlich betroffen ist**. VEX ergänzt die [SBOM](./compliance/SBOM.md): Die SBOM sagt, *was* enthalten ist, VEX sagt, *was davon ausnutzbar ist*. Damit werden die typischen Falsch-Positiven reduziert, die entstehen, wenn Scanner allein anhand von Paketversionen (purl/CPE) gegen CVE-Datenbanken matchen, etwa bei Backports, Vendor-Patches oder nicht einkompilierten Codepfaden.
+
+- **Statuswerte:** `not_affected`, `affected`, `fixed`, `under_investigation`.
+- **Begründungen** (nur bei `not_affected` erforderlich): `component_not_present`, `vulnerable_code_not_present`, `vulnerable_code_not_in_execute_path`, `vulnerable_code_cannot_be_controlled_by_adversary`, `inline_mitigations_already_exist`.
+- **Formate:**
+  - [CSAF 2.0](https://oasis-open.github.io/csaf-documentation/) VEX-Profil (OASIS): das umfassendste Format, in Deutschland vom BSI favorisiert.
+  - [CycloneDX](https://cyclonedx.org/capabilities/vex/) VEX: kann in die SBOM eingebettet oder als eigenständiges Dokument geführt werden.
+  - **[OpenVEX](https://github.com/openvex/spec)** (OpenSSF): bewusst minimales, JSON-LD-basiertes Format, das ausschließlich die VEX-Kernaussage abbildet und keine Advisory-Struktur mitbringt. Dokumente sind klein, versioniert (`@id`, `version`, `timestamp`), gut aus dem Build heraus generierbar und werden von Werkzeugen wie `vexctl`, Trivy und Grype gelesen. In der Praxis das pragmatische Format für automatisch erzeugte Aussagen, während CSAF für die formale Kommunikation nach außen dient.
+- **Herkunft:** Ursprünglich aus der NTIA-SBOM-Initiative, fortgeführt durch die [CISA VEX Working Group](https://www.cisa.gov/resources-tools/resources/minimum-requirements-vulnerability-exploitability-exchange-vex).
+- **Regulatorischer Bezug:** Der [Cyber Resilience Act](./compliance/SBOM.md) schreibt VEX nicht namentlich vor, setzt aber Schwachstellenbewertung und kurze Meldefristen (24 h/72 h/14 Tage ab 11.09.2026) voraus. Ohne vorbereitete VEX-Aussagen ist das bei Embedded-Images mit 1.000+ Paketen kaum zu halten. Die BSI TR-03183-2 adressiert VEX explizit als Begleitdokument zur SBOM.
+- **Praxis:** VEX-Aussagen sind versions- und produktspezifisch und müssen pro Release neu erzeugt bzw. fortgeschrieben werden; ein einmal erstelltes VEX-Dokument veraltet mit jedem Build.
+- **Abgrenzung:** VEX beantwortet die Frage *„betrifft mich das?"* und ist damit die produktspezifische Ergänzung zu den generischen Größen [CVSS 4.0](#cvss-40) (Schwere), [EPSS](#epss) (Ausnutzungswahrscheinlichkeit) und [CISA KEV](#cisa-kev) (belegte Ausnutzung); die Entscheidung daraus trifft [SSVC](#ssvc).
+
+Siehe auch: [SBOM](./compliance/SBOM.md), [Maintenance](./linux/Maintenance.md)
