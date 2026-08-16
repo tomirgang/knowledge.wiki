@@ -4,6 +4,12 @@
 
 - [CVE Monitoring](./linux/CVE_Monitoring.md)
 
+### Hyprland
+
+- [Hyprland](./linux/Hyprland.md)
+- [Hyprland auf Debian](./linux/HyprlandDebian.md)
+- [Shortcuts — Hyprland und Apps](./linux/HyprlandShortcuts.md)
+
 ## Hypervisor
 
 ## RealTime OS
