@@ -4,12 +4,12 @@
 
 Ein VPN stellt eine Verbindung her, die ein entferntes Netz so erscheinen lässt, als wäre es direkt angeschlossen, üblicherweise über einen authentisierten und verschlüsselten Tunnel durch ein nicht vertrauenswürdiges Transportnetz. Die Unterscheidung nach der Schicht, auf der getunnelt wird, trägt die gesamte Bewertung:
 
-| Ebene | Vertreter | Was geschützt wird | Sichtbarkeit für die Anwendung |
-| ----- | --------- | ------------------ | ------------------------------ |
-| L2 | L2TP, EVPN, MACsec (nur Link) | Ethernet-Frames | transparent |
-| L3 | IPsec, WireGuard | IP-Pakete | transparent, Kernel-Datenpfad |
-| L4/L5 | TLS-VPN (OpenVPN, DTLS-basierte Clients) | Bytestrom im Tunnel | Userspace-Prozess im Datenpfad |
-| L7 | ZTNA-Proxy, Reverse Proxy mit mTLS | einzelne Anwendungssitzung | Anwendung ist Teil des Modells |
+| Ebene | Vertreter                                | Was geschützt wird         | Sichtbarkeit für die Anwendung |
+| ----- | ---------------------------------------- | -------------------------- | ------------------------------ |
+| L2    | L2TP, EVPN, MACsec (nur Link)            | Ethernet-Frames            | transparent                    |
+| L3    | IPsec, WireGuard                         | IP-Pakete                  | transparent, Kernel-Datenpfad  |
+| L4/L5 | TLS-VPN (OpenVPN, DTLS-basierte Clients) | Bytestrom im Tunnel        | Userspace-Prozess im Datenpfad |
+| L7    | ZTNA-Proxy, Reverse Proxy mit mTLS       | einzelne Anwendungssitzung | Anwendung ist Teil des Modells |
 
 Die klassische Zweiteilung nach Topologie ist Site-to-Site (Tunnel zwischen zwei Standort-Gateways) und Remote-Access (Endgerät gegen Konzentrator). Beide Muster sind protokollunabhängig, siehe *Technik der IP-Netze*, Abschnitt 13.4 „Virtual Private Networks (VPN)", S. 787.
 
@@ -55,12 +55,12 @@ IKE handelt die SA-Parameter aus, weil eine statische Eintragung von Verfahren u
 
 IKEv2 (RFC 7296) ist ein eigenständiges Protokoll, keine Version 2 von IKEv1, und arbeitet mit vier Austauschtypen:
 
-| Austausch | Zweck |
-| --------- | ----- |
-| `IKE_SA_INIT` | Aushandlung der Krypto-Suite, Diffie-Hellman, Nonces, NAT-Erkennung |
-| `IKE_AUTH` | gegenseitige Authentisierung (Zertifikat, PSK oder EAP), erste Child-SA |
-| `CREATE_CHILD_SA` | weitere Child-SAs und Rekeying, ohne die IKE-SA neu aufzubauen |
-| `INFORMATIONAL` | Löschen, Fehler, Liveness (Dead Peer Detection), MOBIKE-Updates |
+| Austausch         | Zweck                                                                   |
+| ----------------- | ----------------------------------------------------------------------- |
+| `IKE_SA_INIT`     | Aushandlung der Krypto-Suite, Diffie-Hellman, Nonces, NAT-Erkennung     |
+| `IKE_AUTH`        | gegenseitige Authentisierung (Zertifikat, PSK oder EAP), erste Child-SA |
+| `CREATE_CHILD_SA` | weitere Child-SAs und Rekeying, ohne die IKE-SA neu aufzubauen          |
+| `INFORMATIONAL`   | Löschen, Fehler, Liveness (Dead Peer Detection), MOBIKE-Updates         |
 
 Wesentliche Eigenschaften gegenüber IKEv1:
 
@@ -111,8 +111,6 @@ Praktische Konsequenzen: Firewalls müssen UDP 500 und UDP 4500 durchlassen, das
 
 ## Abgrenzung: TLS-VPN und WireGuard
 
-**Hinweis zur Belegerlage:** Die Wissensdatenbank liefert zu WireGuard keine Fundstelle. Die Bücher decken IPsec und TLS-VPN ab, WireGuard entstand nach dem Redaktionsstand der vorhandenen Netzwerktitel. Der folgende Abschnitt stützt sich für WireGuard auf Modellwissen.
-
 ### TLS-VPN
 
 TLS-VPNs tunneln auf Transport- oder Sitzungsschicht. OpenVPN verwendet einen TLS-Kontrollkanal für Authentisierung und Schlüsselaustausch und einen eigenen Datenkanal über UDP oder TCP; kommerzielle Clients nutzen häufig DTLS für Daten und HTTPS als Fallback. Der Hauptvorteil ist die Durchdringung restriktiver Netze, weil der Verkehr über TCP 443 wie gewöhnlicher Web-Verkehr aussieht und keine Sonderfreigaben braucht. Die einfachere Client-Seite gilt als zweites Argument, siehe *Hacking*, Abschnitt „Tipp: Einsatz von SSL/TLS", S. 200.
@@ -141,17 +139,17 @@ Für den dauerhaften Betrieb ist `systemd-networkd` mit `.netdev`/`.network` geg
 
 ### Vergleich
 
-| Kriterium | IPsec/IKEv2 | WireGuard | TLS-VPN |
-| --------- | ----------- | --------- | ------- |
-| Schicht | L3, Kernel (XFRM) | L3, Kernel | L4, Userspace (bzw. DCO) |
-| Codebasis | groß, historisch gewachsen | klein, wenige tausend Zeilen | mittel bis groß |
-| Krypto-Agilität | vollständig aushandelbar | keine | über TLS-Ciphersuites |
-| Authentisierung | X.509, PSK, EAP/RADIUS | rohe öffentliche Schlüssel | X.509, häufig plus MFA |
-| Identitätsverwaltung | PKI, Sperrung, Ablauf | manuelle Peer-Listen | PKI, Sperrung, Ablauf |
-| NAT | UDP-4500-Kapselung nötig | nativ UDP, Roaming eingebaut | unauffällig, notfalls TCP 443 |
-| Roaming | über MOBIKE | eingebaut | Reconnect |
-| Interoperabilität | herstellerübergreifend etabliert | homogen, kaum Appliance-Support | oft implementierungsspezifisch |
-| Zulassung/Zertifizierung | breit anerkannt (BSI, Common Criteria) | Verfahrensfestlegung kollidiert oft mit Vorgaben | anerkannt, je nach Produkt |
+| Kriterium                | IPsec/IKEv2                            | WireGuard                                        | TLS-VPN                        |
+| ------------------------ | -------------------------------------- | ------------------------------------------------ | ------------------------------ |
+| Schicht                  | L3, Kernel (XFRM)                      | L3, Kernel                                       | L4, Userspace (bzw. DCO)       |
+| Codebasis                | groß, historisch gewachsen             | klein, wenige tausend Zeilen                     | mittel bis groß                |
+| Krypto-Agilität          | vollständig aushandelbar               | keine                                            | über TLS-Ciphersuites          |
+| Authentisierung          | X.509, PSK, EAP/RADIUS                 | rohe öffentliche Schlüssel                       | X.509, häufig plus MFA         |
+| Identitätsverwaltung     | PKI, Sperrung, Ablauf                  | manuelle Peer-Listen                             | PKI, Sperrung, Ablauf          |
+| NAT                      | UDP-4500-Kapselung nötig               | nativ UDP, Roaming eingebaut                     | unauffällig, notfalls TCP 443  |
+| Roaming                  | über MOBIKE                            | eingebaut                                        | Reconnect                      |
+| Interoperabilität        | herstellerübergreifend etabliert       | homogen, kaum Appliance-Support                  | oft implementierungsspezifisch |
+| Zulassung/Zertifizierung | breit anerkannt (BSI, Common Criteria) | Verfahrensfestlegung kollidiert oft mit Vorgaben | anerkannt, je nach Produkt     |
 
 Als Entscheidungsregel: IPsec, wo Fremdgegenstellen, Zertifikatslebenszyklus oder regulatorische Vorgaben im Spiel sind. WireGuard, wo beide Enden unter eigener Kontrolle stehen, Durchsatz auf schwacher Hardware zählt und die Schlüsselverteilung ohnehin durch ein übergeordnetes Verwaltungssystem erfolgt. TLS-VPN, wo der Netzpfad restriktiv ist und das Gerät ausgehend zu einem Konzentrator sprechen muss.
 
@@ -175,13 +173,13 @@ Kein Schlüssel darf unbegrenzt gelten, und die Zertifikatslaufzeit ist durch di
 
 ### Ausrollverfahren
 
-| Verfahren | Einordnung |
-| --------- | ---------- |
-| **Manuell** (CSR, Signieren, Kopieren) | nur für Gateways und Kleinserien; skaliert nicht und hinterlässt keine Erneuerungsfähigkeit |
-| **SCEP** | weit verbreitet, aber schwaches Modell für die initiale Authentisierung (geteiltes Challenge-Passwort); nur mit Bedacht einsetzen |
-| **EST** (RFC 7030) | über HTTPS, sauberes Reenrollment mit dem bestehenden Zertifikat; guter Standardweg |
-| **CMPv2** (RFC 4210, Lightweight-Profil RFC 9483) | mächtig, in Telekommunikation und Industrie etabliert, entsprechend aufwendig |
-| **ACME** (RFC 8555) | vollautomatisch, für interne CAs (z. B. `step-ca`, `smallstep`) gut nutzbar |
+| Verfahren                                          | Einordnung                                                                                                                                                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Manuell** (CSR, Signieren, Kopieren)             | nur für Gateways und Kleinserien; skaliert nicht und hinterlässt keine Erneuerungsfähigkeit                                                                                                      |
+| **SCEP**                                           | weit verbreitet, aber schwaches Modell für die initiale Authentisierung (geteiltes Challenge-Passwort); nur mit Bedacht einsetzen                                                                |
+| **EST** (RFC 7030)                                 | über HTTPS, sauberes Reenrollment mit dem bestehenden Zertifikat; guter Standardweg                                                                                                              |
+| **CMPv2** (RFC 4210, Lightweight-Profil RFC 9483)  | mächtig, in Telekommunikation und Industrie etabliert, entsprechend aufwendig                                                                                                                    |
+| **ACME** (RFC 8555)                                | vollautomatisch, für interne CAs (z. B. `step-ca`, `smallstep`) gut nutzbar                                                                                                                      |
 | **BRSKI** (RFC 8995) mit **IDevID** (IEEE 802.1AR) | die eigentlich richtige Antwort für Embedded: herstellerseitig eingebrachtes Geräteidentitätszertifikat als Vertrauensanker für den automatisierten Bezug des betrieblichen Zertifikats (LDevID) |
 
 Das entscheidende Prinzip: **Der private Schlüssel wird auf dem Gerät erzeugt und verlässt es nie.** Wo ein Secure Element, eine TPM oder eine HSE vorhanden ist, wird er dort erzeugt und nicht exportierbar gehalten; nur der CSR verlässt das Gerät. Zentral erzeugte und dann verteilte Schlüssel machen die Verteilinfrastruktur zum lohnendsten Angriffsziel der gesamten Anlage.
@@ -202,12 +200,12 @@ NIST SP 800-207 „Zero Trust Architecture" (August 2020) beschreibt keinen Prod
 
 Kernkomponenten:
 
-| Komponente | Rolle |
-| ---------- | ----- |
-| **Policy Engine (PE)** | trifft die Zugriffsentscheidung auf Basis von Richtlinie und externen Signalen |
-| **Policy Administrator (PA)** | setzt die Entscheidung um, richtet die Sitzung ein oder beendet sie |
-| **Policy Decision Point (PDP)** | PE und PA zusammen |
-| **Policy Enforcement Point (PEP)** | steht im Datenpfad, öffnet und schließt die Verbindung zur Ressource |
+| Komponente                         | Rolle                                                                          |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| **Policy Engine (PE)**             | trifft die Zugriffsentscheidung auf Basis von Richtlinie und externen Signalen |
+| **Policy Administrator (PA)**      | setzt die Entscheidung um, richtet die Sitzung ein oder beendet sie            |
+| **Policy Decision Point (PDP)**    | PE und PA zusammen                                                             |
+| **Policy Enforcement Point (PEP)** | steht im Datenpfad, öffnet und schließt die Verbindung zur Ressource           |
 
 Die sieben Grundsätze des Dokuments in Kurzform: alle Datenquellen und Dienste sind Ressourcen; jede Kommunikation wird unabhängig vom Netzort gesichert; Zugriff wird je Sitzung gewährt; die Entscheidung ist dynamisch und berücksichtigt Identität, Gerätezustand und Verhalten; die Integrität aller eigenen Werte wird laufend überwacht; Authentisierung und Autorisierung sind vor jedem Zugriff durchzusetzen; und die Organisation sammelt so viel Zustandsinformation wie möglich, um die Richtlinie zu verbessern.
 
@@ -219,14 +217,14 @@ SP 800-207 nennt drei Umsetzungsansätze: identitätsgetriebene Steuerung (Enhan
 
 Unterschied im Zugriffsmodell:
 
-| | Klassisches VPN | ZTNA |
-| --- | --------------- | ---- |
-| Ergebnis der Anmeldung | Netzzugang, Routen auf Zielnetze | Zugriff auf eine benannte Anwendung |
-| Vertrauensdauer | für die Dauer der Tunnelsitzung | je Anfrage neu bewertet |
-| Laterale Bewegung | möglich, sobald der Tunnel steht | strukturell unterbunden |
-| Sichtbarkeit der Ressourcen | alles im gerouteten Netz | nur explizit freigegebene Anwendungen |
-| Gerätezustand | typischerweise nicht Teil der Entscheidung | fester Eingangswert |
-| Durchsetzungspunkt | Konzentrator am Netzrand | Broker vor der Anwendung |
+|                             | Klassisches VPN                            | ZTNA                                  |
+| --------------------------- | ------------------------------------------ | ------------------------------------- |
+| Ergebnis der Anmeldung      | Netzzugang, Routen auf Zielnetze           | Zugriff auf eine benannte Anwendung   |
+| Vertrauensdauer             | für die Dauer der Tunnelsitzung            | je Anfrage neu bewertet               |
+| Laterale Bewegung           | möglich, sobald der Tunnel steht           | strukturell unterbunden               |
+| Sichtbarkeit der Ressourcen | alles im gerouteten Netz                   | nur explizit freigegebene Anwendungen |
+| Gerätezustand               | typischerweise nicht Teil der Entscheidung | fester Eingangswert                   |
+| Durchsetzungspunkt          | Konzentrator am Netzrand                   | Broker vor der Anwendung              |
 
 Die verbreitete Formulierung, ZTNA ersetze das VPN, verkürzt zu stark. Zutreffend ist:
 

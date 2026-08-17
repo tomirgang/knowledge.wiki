@@ -2,6 +2,17 @@
 
 ## C
 
+### CIP / SLTS
+
+Die **[Civil Infrastructure Platform](https://www.cip-project.org/)** (Linux Foundation) pflegt **SLTS-Kernel** (*Super Long Term Support*) für Industrie-, Bahn- und Energieanwendungen, deren Geräte 10 bis über 25 Jahre laufen.
+
+- **Abgrenzung zu LTS:** Die kernel.org-LTS-Reihen tragen 2 bis 6 Jahre; die Zusage wurde 2023 für neue Reihen verkürzt. CIP-SLTS-Reihen sind auf 10+ Jahre je Kernel ausgelegt, für 6.1 bis 2033 angekündigt.
+- **Umfang:** CIP pflegt nicht den vollen Kernel, sondern eine definierte Teilmenge von Konfigurationen und Architekturen. Was außerhalb dieser Teilmenge liegt, ist nicht abgedeckt, das gehört vor der Basiswahl geprüft.
+- **Userspace:** Die Referenzimplementierung **CIP Core** setzt auf Debian auf und wird über `isar-cip-core` gebaut, kombiniert also SLTS-Kernel mit [Debian LTS / ELTS](#debian-lts--elts).
+- **Praxis:** Für Produkte mit 15+ Jahren Lebensdauer die naheliegende Basis, weil ein späterer Wechsel der Basis in Automotive und Medizintechnik meist nicht finanzierbar ist.
+
+Siehe auch: [Referenz-Setup Yocto](./linux/Reference_Yocto.md), [Debian LTS / ELTS](#debian-lts--elts), [Wartungsklippe](#wartungsklippe)
+
 ### CISA KEV
 
 Der **[KEV-Katalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)** (*Known Exploited Vulnerabilities*) der US-Behörde CISA listet Schwachstellen, für die eine **tatsächliche Ausnutzung in freier Wildbahn belegt** ist. Aufnahmekriterien sind eine zugewiesene CVE-ID, belastbare Evidenz aktiver Ausnutzung und eine verfügbare Gegenmaßnahme.
@@ -23,6 +34,19 @@ Das **[Common Vulnerability Scoring System](https://www.first.org/cvss/v4-0/)** 
 
 Siehe auch: [Maintenance](./linux/Maintenance.md)
 
+## D
+
+### Debian LTS / ELTS
+
+**[Debian LTS](https://wiki.debian.org/LTS)** verlängert die Sicherheitspflege eines Debian-Releases auf insgesamt fünf Jahre; **[ELTS](https://www.freexian.com/lts/extended/)** (*Extended LTS*, kommerziell durch Freexian) führt sie auf insgesamt zehn Jahre fort.
+
+- **Warum das für Embedded zählt:** Eine Yocto-LTS-Linie trägt vier Jahre. Wo eine Produktlebensdauer von 15 bis 25 Jahren gefordert ist, ist die verfügbare Versorgungsdauer der Basis das begrenzende Element, nicht der eigene Prozess.
+- **Der eigentliche Mehrwert ist nicht die Dauer, sondern die Triage.** Der [Debian Security Tracker](https://security-tracker.debian.org/tracker/) bewertet je Paket, Suite und CVE und berücksichtigt Backports. Für Yocto existiert keine vergleichbare Quelle, dort muss diese Arbeit vollständig selbst geleistet werden.
+- **Grenze:** Die Bewertung stammt aus einer fremden Quelle mit eigenen Prioritäten und kennt den Produktkontext nicht. Ein `no-dsa` der Distribution ist keine produktbezogene Betroffenheitsaussage und ersetzt [VEX](#vex--openvex) nicht.
+- **Einbindung ins Produkt:** über ISAR, ELBE oder debos als gebautes Image, nicht als installiertes und veränderliches System.
+
+Siehe auch: [Referenz-Setup Yocto](./linux/Reference_Yocto.md), [CIP / SLTS](#cip--slts), [Grype](#grype)
+
 ## E
 
 ### EPSS
@@ -36,6 +60,19 @@ Das **[Exploit Prediction Scoring System](https://www.first.org/epss/)** (FIRST)
 
 Siehe auch: [CISA KEV](#cisa-kev), [Maintenance](./linux/Maintenance.md)
 
+## G
+
+### Grype
+
+**[Grype](https://github.com/anchore/grype)** (Anchore, Apache-2.0) ist ein Schwachstellen-Scanner für Container-Images, Dateisysteme und [SBOMs](./compliance/SBOM.md), Gegenstück zum Katalogisierer **Syft**.
+
+- **Stärke:** Distributionsspezifische Feeds mit Backport-Bewusstsein (Debian Security Tracker, Ubuntu CVE Tracker, Red Hat Security Data API, Alpine SecDB und weitere), dazu [EPSS](#epss) und [CISA KEV](#cisa-kev) eingebaut und [OpenVEX](#vex--openvex) als Eingabe.
+- **Grenze für Yocto:** Es gibt keinen Yocto-Provider, und ein Yocto-Image trägt in der Regel keine Paketdatenbank. Ein Verzeichnis- oder Image-Scan liefert dort ein sauber aussehendes, aber unvollständiges Ergebnis. Verwertbar ist nur der Scan des Build-Zeit-SBOMs zusammen mit dem nach OpenVEX konvertierten VEX-Manifest.
+- **Rolle:** Zweitscanner für den Cross-Check gegen `sbom-cve-check` sowie Werkzeug für die Applikationsschicht. Auf einer Debian-Basis kehrt sich das um, dort ist Grype das naheliegende Primärwerkzeug.
+- **Praxis:** `db.auto-update: false` und explizites `grype db import`, sonst ist der Datenstand eines Ergebnisses unbekannt und der Lauf nicht wiederholbar.
+
+Siehe auch: [Grype](./linux/Grype.md), [Referenz-Setup Yocto](./linux/Reference_Yocto.md), [Debian LTS / ELTS](#debian-lts--elts)
+
 ## H
 
 ### Homologation
@@ -48,6 +85,47 @@ Siehe auch: [CISA KEV](#cisa-kev), [Maintenance](./linux/Maintenance.md)
 - **Abgrenzung:** Homologation ist ein regulatorischer Zulassungsnachweis gegenüber einer Behörde und damit zu unterscheiden von Prozessreife-Assessments (ASPICE) und Sicherheitsnormen wie [ISO 26262](./compliance/Standards.md), die zwar in die Argumentation einfließen, aber selbst keine Marktzulassung erteilen.
 
 Siehe auch: [Standards](./compliance/Standards.md)
+
+## I
+
+### IPsec
+
+**IPsec** sichert auf der IP-Schicht und ist damit für die Anwendung transparent. Es besteht aus den Paketformaten (**ESP**, historisch auch AH) und dem Schlüsselaustausch (**IKE**).
+
+- **Betriebsarten:** *Transport-Mode* behält den originalen IP-Header und schützt nur die Nutzlast, geeignet zwischen zwei Endsystemen. *Tunnel-Mode* kapselt das gesamte Paket in einen neuen äußeren IP-Header und ist der Regelfall für Gateway-zu-Gateway und Remote-Access.
+- **ESP** (Protokollnummer 50) leistet Vertraulichkeit, Integrität und Replay-Schutz, heute mit AEAD-Verfahren (AES-GCM, ChaCha20-Poly1305). **AH** sichert zusätzlich Teile des äußeren IP-Headers, ist dadurch mit NAT unvereinbar und in neuen Entwürfen nicht mehr in Gebrauch.
+- **IKEv2** (RFC 7296) ist ein eigenständiges Protokoll, nicht eine Version 2 von IKEv1; **IKEv1 ist mit RFC 9395 (2023) für überholt erklärt**. Ältere Literatur, die ISAKMP-Phasen als aktuellen Stand beschreibt, ist an diesem Punkt veraltet.
+- **NAT-Traversal:** ESP kennt keine Ports, deshalb wird hinter NAT auf UDP 4500 gekapselt (RFC 3948), mit Keepalives gegen den Ablauf des NAT-Mappings.
+- **Linux:** Die SAs und Policies liegen im **XFRM**-Framework des Kernels (`ip xfrm state`, `ip xfrm policy`), die übliche Implementierung ist strongSwan mit `swanctl`.
+
+Siehe auch: [VPN, IPsec und WireGuard](./linux/VPN_WireGuard.md), [WireGuard](#wireguard), [Zero Trust / ZTNA](#zero-trust--ztna)
+
+## O
+
+### OTA-Update
+
+**Over-the-Air-Updates** sind der Auslieferungsweg, ohne den Schwachstellenmanagement wirkungslos bleibt: SBOM, VEX und Triage erzeugen Wissen, aber erst das Update verändert den Zustand eines Geräts im Feld.
+
+- **Regulatorisch nicht optional:** CRA Anhang I Teil II verlangt Sicherheitsupdates unverzüglich, kostenlos und getrennt von Funktionsupdates; UN-R156 macht das SUMS zur Genehmigungsvoraussetzung; FDA §524B verlangt die Fähigkeit zur sicheren Auslieferung von Patches.
+- **Verfahren:** A/B-Redundanz mit Bootloader-Umschaltung und Boot-Zähler ist der Embedded-Standard, weil atomar und rückrollbar. Paketbasierte Updates im laufenden System sind für Produktgeräte ungeeignet, weil der resultierende Zustand nicht mehr eindeutig ist.
+- **Der Kanal ist selbst Angriffsfläche:** Signatur des Bundles gegen einen im Secure Boot verankerten Vertrauensanker, nicht nur TLS auf der Strecke; Anti-Rollback über einen monotonen Versionszähler; im Automotive-Umfeld **Uptane** als Sicherheitsmodell gegen Einfrieren und inkonsistente Versionsmengen.
+- **Kennzahl:** Nicht „Fix verfügbar", sondern die Zeit von der Bewertung bis zur Abdeckung eines definierten Flottenanteils. Die Flotte konvergiert nie vollständig, deshalb sind dauerhaft mehrere Stände zu versorgen.
+- **Ohne OTA** verschiebt sich die Antwort auf Schwachstellen fast sofort zu kompensierenden Maßnahmen, weil jeder Fix einen Serviceeinsatz bedeutet.
+
+Siehe auch: [Referenz-Setup Yocto](./linux/Reference_Yocto.md), [Maintenance](./linux/Maintenance.md), [Wartungsklippe](#wartungsklippe)
+
+## R
+
+### RXSWIN
+
+Die **Regulation X Software Identification Number** kennzeichnet nach **UN-R156** die typgenehmigungsrelevanten Softwarestände eines Fahrzeugs.
+
+- **Funktion:** Sie macht maschinell prüfbar, welcher Softwarestand Teil der Typgenehmigung ist. Ändert ein Update einen genehmigungsrelevanten Parameter, ist die RXSWIN fortzuschreiben und die Typgenehmigung zu erweitern.
+- **Der eigentliche Hebel für die Wartung:** Ein Update, das keinen genehmigungsrelevanten Parameter berührt, löst keine erneute Genehmigungshandlung aus. Daraus folgt die Entwurfsregel, genehmigungsrelevante Funktionen und Sicherheitswartung so zu trennen, dass ein Security-Release nie beides berührt.
+- **Grenze der Freistellung:** Sie trägt für eng begrenzte Backports auf unveränderter Basis, nicht für einen Wechsel von Kernel-Reihe, Distributionslinie, Toolchain oder `libc`. Genau das macht Basiswechsel in der Wartungsphase praktisch unfinanzierbar.
+- **Medizintechnik-Gegenstück:** die Abgrenzung der wesentlichen Änderung bzw. die FDA-Leitlinie dazu, wann eine Softwareänderung eine neue 510(k)-Einreichung auslöst.
+
+Siehe auch: [Homologation](#homologation), [Referenz-Setup Yocto](./linux/Reference_Yocto.md), [OTA-Update](#ota-update)
 
 ## S
 
@@ -80,3 +158,42 @@ Siehe auch: [Maintenance](./linux/Maintenance.md)
 - **Abgrenzung:** VEX beantwortet die Frage *„betrifft mich das?"* und ist damit die produktspezifische Ergänzung zu den generischen Größen [CVSS 4.0](#cvss-40) (Schwere), [EPSS](#epss) (Ausnutzungswahrscheinlichkeit) und [CISA KEV](#cisa-kev) (belegte Ausnutzung); die Entscheidung daraus trifft [SSVC](#ssvc).
 
 Siehe auch: [SBOM](./compliance/SBOM.md), [Maintenance](./linux/Maintenance.md)
+
+## W
+
+### Wartungsklippe
+
+Die **Wartungsklippe** bezeichnet den Zustand, in dem ein Sicherheitsfix auf der eingefrorenen Basis nicht mehr rückportierbar ist und ein Upgrade gleichzeitig ausscheidet.
+
+- **Warum sie entsteht:** In Automotive und Medizintechnik ist ein Wechsel der Distributionslinie oder Kernel-Reihe in der Wartungsphase meist ausgeschlossen, wegen der Zulassungskosten (siehe [RXSWIN](#rxswin)), wegen Hardwaregrenzen (Zeitbudget systemkritischer Funktionen, feste Flash-Slot-Größen) und weil ein Hardwaretausch im Feld nur bei teuren Kleinserien wirtschaftlich ist. Die Basis bleibt damit über die gesamte Produktlebensdauer eingefroren.
+- **Verlauf:** Die Rückportierbarkeit sinkt mit dem Alter der Basis und mit wachsendem Abstand zum Upstream-Stand. Ein großer Downstream-Patchbestand beschleunigt das erheblich.
+- **Frühindikatoren:** Patch-Bestand je Rezept, Abstand zur Flash-Slot-Grenze, Abstand zum validierten Zeitbudget.
+- **Umgang:** Nicht als Ausnahme behandeln, sondern als geplanten Zustand. Ab der Mitte des Lebenszyklus ist die Antwort auf eine Schwachstelle überwiegend eine kompensierende Maßnahme (Funktion abschalten, Schnittstelle sperren, Gerät netzseitig isolieren oder segmentieren) mit dokumentierter Risikoakzeptanz, nicht ein Patch. Das gehört gegenüber Kunden und Prüfern von Anfang an so vertreten.
+
+Siehe auch: [Referenz-Setup Yocto](./linux/Reference_Yocto.md), [CIP / SLTS](#cip--slts), [OTA-Update](#ota-update), [SSVC](#ssvc)
+
+### WireGuard
+
+**[WireGuard](https://www.wireguard.com/)** ist ein VPN-Protokoll auf der IP-Schicht, seit Linux 5.6 im Mainline-Kernel, mit einem bewusst reduzierten Entwurf.
+
+- **Keine Krypto-Agilität:** Curve25519, ChaCha20-Poly1305, BLAKE2s, HKDF und SipHash sind fest verdrahtet. Das eliminiert Downgrade-Angriffe und Aushandlungsfehler, verhindert aber die Nutzung vorhandener AES-Beschleuniger und kollidiert mit Vorgaben, die bestimmte zertifizierte Verfahren fordern.
+- **Handshake** nach Noise_IKpsk2, mit optionalem Pre-Shared Key als Härtung. Roaming ist eingebaut, die äußere Adresse wird aus dem letzten gültig authentisierten Paket übernommen.
+- **Cryptokey Routing:** Die `AllowedIPs` eines Peers sind zugleich Routing- und Zugriffsentscheidung. Das hält die Konfiguration klein, verlagert aber jede feinere Zugriffssteuerung nach außen.
+- **Kein PKI-Modell:** Peers werden über rohe öffentliche Schlüssel identifiziert, ohne Zertifikate, Sperrlisten oder Ablauf. Ein kompromittierter Schlüssel wird nur dadurch entfernt, dass er aus der Peer-Liste jedes Gegenübers verschwindet. Für Flotten mit Lebenszyklusverwaltung ist das der entscheidende Nachteil gegenüber [IPsec](#ipsec).
+- **Einsatzentscheidung:** WireGuard, wo beide Enden unter eigener Kontrolle stehen und Durchsatz auf schwacher Hardware zählt; IPsec, wo Fremdgegenstellen, Zertifikatslebenszyklus oder regulatorische Vorgaben im Spiel sind.
+
+Siehe auch: [VPN, IPsec und WireGuard](./linux/VPN_WireGuard.md), [IPsec](#ipsec)
+
+## Z
+
+### Zero Trust / ZTNA
+
+**[NIST SP 800-207](https://csrc.nist.gov/pubs/sp/800/207/final)** „Zero Trust Architecture" (August 2020) beschreibt kein Produkt, sondern ein Architekturprinzip: Vertrauen wird nicht aus der Netzposition abgeleitet, jede Zugriffsentscheidung ist einzeln, kontextabhängig und für die kleinstmögliche Ressource zu treffen.
+
+- **Kernkomponenten:** *Policy Engine* (trifft die Entscheidung), *Policy Administrator* (setzt sie um), beide zusammen der *Policy Decision Point*, sowie der *Policy Enforcement Point* im Datenpfad.
+- **Umsetzungsansätze:** identitätsgetriebene Steuerung, Mikrosegmentierung, netzbasierte Ansätze mit Software Defined Perimeter. **SP 800-207A** (2023) überträgt das Modell auf cloud-native Anwendungen in Multi-Cloud-Umgebungen.
+- **ZTNA ist kein NIST-Begriff.** Er stammt aus der Analystenwelt und bezeichnet eine Produktkategorie, die einen Teil des Modells umsetzt: vermittelten Zugriff auf einzelne Anwendungen. Ein gekauftes ZTNA-Gateway erfüllt SP 800-207 nicht, weil Identitätsverwaltung, Gerätezustandsbewertung, Protokollierung und kontinuierliche Auswertung dazugehören.
+- **Abgrenzung zum VPN:** Ein VPN gewährt Netzzugang für die Dauer der Tunnelsitzung, ZTNA Zugriff auf eine benannte Anwendung mit Neubewertung je Anfrage. **Verdrängt** wird damit das Remote-Access-VPN als pauschaler Netzzugang. **Nicht ersetzt** werden Transportschutz und Site-to-Site: Zwei Standorte, Maschinennetze und Geräte ohne Identitätsmodell brauchen weiterhin einen L3-Tunnel.
+- **Für Embedded und OT** ist die realistische Zielarchitektur kombiniert: L3-Tunnel als Transport, Geräteidentität aus der PKI als Authentisierungsgrundlage, feingranulare Autorisierung am Gateway statt am Netzrand, Mikrosegmentierung statt eines flachen Anlagennetzes hinter dem Tunnelendpunkt.
+
+Siehe auch: [VPN, IPsec und WireGuard](./linux/VPN_WireGuard.md), [IPsec](#ipsec), [Wartungsklippe](#wartungsklippe)

@@ -198,7 +198,7 @@ INHERIT += "reproducible_build buildhistory"
 BUILDHISTORY_COMMIT = "1"
 ```
 
-`buildhistory` liefert nebenbei den Paket-/Größen-/Abhängigkeits-Diff zwischen zwei Releases – in Audits regelmäßig die schnellste Antwort auf „Was hat sich seit dem letzten Stand geändert?".
+`buildhistory` liefert nebenbei den Paket-/Größen-/Abhängigkeits-Diff zwischen zwei Releases, in Audits regelmäßig die schnellste Antwort auf „Was hat sich seit dem letzten Stand geändert?".
 
 `bitbake-setup` richtet per Default (`common-sstate = yes`) ein gemeinsames sstate-Verzeichnis und eine gemeinsame Hash-Equivalence-Datenbank für alle Setups eines Top Directory ein. Sobald ein firmenweiter Hash-Equivalence-Server im Spiel ist – wie oben konfiguriert – gehört das abgeschaltet und sstate stattdessen explizit in der Build-Konfiguration gesetzt:
 
@@ -287,15 +287,13 @@ Die SBOM-Erzeugung ist ein Einzeiler. Die Arbeit steckt in der Zuordenbarkeit; l
 **Maßnahmen, in dieser Reihenfolge:**
 
 1. **`CVE_PRODUCT` in eigenen und angepassten Rezepten setzen.** Default ist `BPN`; das trifft bei einem Rezept `libfoo-native` oder `my-vendor-openssl` daneben. Format `vendor:product`, mehrere Paare möglich:
-
   ```bitbake
    CVE_PRODUCT = "openssl:openssl"
    CVE_VERSION = "${@d.getVar('PV').split('+')[0]}"
   ```
-
 2. **`SPDX_PACKAGE_URLS`** (ersetzt das in 6.0 deprecated `SPDX_PACKAGE_URL`) für Komponenten, deren purl nicht automatisch ableitbar ist – typisch bei Vendor-Blobs und internen Rezepten.
-2. **`SPDX_GIT_PURL_MAPPINGS`** für interne Git-Hosts, damit eigene Komponenten überhaupt eine stabile purl bekommen.
-3. **`SPDX_CONCLUDED_LICENSE`** dort, wo die automatische Lizenzerkennung nachweislich falsch liegt – mit Begründung im Commit.
+3. **`SPDX_GIT_PURL_MAPPINGS`** für interne Git-Hosts, damit eigene Komponenten überhaupt eine stabile purl bekommen.
+4. **`SPDX_CONCLUDED_LICENSE`** dort, wo die automatische Lizenzerkennung nachweislich falsch liegt – mit Begründung im Commit.
 
 **Regressionsschutz:** Ein CI-Gate, das die Anzahl der Komponenten ohne purl/CPE zählt und einen Anstieg gegenüber dem letzten Release als Fehler wertet. Ohne dieses Gate erodiert die Datenqualität mit jedem neuen Rezept.
 
@@ -553,6 +551,319 @@ Fuzzing der externen Schnittstellen ist bewusst mit aufgeführt: Nach den Erfahr
 - Die **EUVD**-Anbindung ist werkzeugseitig noch nicht so gut abgedeckt wie NVD; eigener Konnektor voraussichtlich nötig.
 - **`sbom-cve-check`** ist neu in 6.0 (Bootlin) und in der Praxis noch jung – Fallback auf `cve-check` bzw. einen zweiten Scanner für Cross-Checks vorsehen.
 
+## 15. Ausblick: 25 Jahre Wartung mit minimalem Impact (Automotive und Medical)
+
+Die Abschnitte 1 bis 14 beschreiben ein Setup, das den CRA-Supportzeitraum von fünf Jahren trägt. Fahrzeuge und Medizingeräte laufen aber deutlich länger: Nutzfahrzeuge und Bahnfahrzeuge erreichen 20 bis 30 Jahre, bildgebende Systeme, Beatmungs- und Dialysegeräte 15 bis 25 Jahre. Für diesen Horizont ist der Treiber nicht mehr der CRA, sondern die Sektorregulierung und der Liefervertrag. Der Zielkonflikt ist derselbe wie im Automotive-Erfahrungsbericht formuliert: Sicherheitswartung über mehr als zehn Jahre bei gleichzeitig **kleinen und begrenzten Softwareänderungen in der Wartungsphase** (siehe *Experiences with responsible usage of Open-Source Software*, VDA 2023, S. 5, sowie [OSS Qualification Talk](../compliance/OSS_Qualification_Talk.md)).
+
+Die Einschränkung ist dabei schärfer, als der Wortlaut vermuten lässt: In beiden Domänen ist ein Upgrade auf neuere Komponenten oder eine neuere Yocto-Linie in der Wartungsphase meist überhaupt nicht verfügbar, und ein Hardwaretausch im Feld kommt nur bei teuren Geräten in kleinen Stückzahlen in Frage. Abschnitt 15.2 behandelt diese Randbedingung, weil sie die gesamte übrige Strategie bestimmt.
+
+### 15.1 Warum 25 Jahre ein anderer Problemtyp sind
+
+Kein Baustein der Kette hält 25 Jahre am Stück. Die Größenordnungen:
+
+| Baustein                              | Realistische Supportdauer                                       | Anzahl Wechsel in 25 Jahren |
+| ------------------------------------- | --------------------------------------------------------------- | --------------------------- |
+| Yocto LTS (`wrynose`)                 | 4 Jahre                                                         | 6 bis 7                     |
+| Linux LTS (kernel.org)                | 2 bis 6 Jahre, seit der Ankündigung von 2023 tendenziell kürzer | 5 bis 10                    |
+| Linux SLTS (CIP)                      | 10+ Jahre je Reihe, für 6.1 bis 2033 angekündigt                | 2 bis 3                     |
+| Debian stable + LTS / ELTS            | 5 bzw. 10 Jahre                                                 | 3 bis 5                     |
+| SoC-Longevity-Programm                | 10 bis 15 Jahre                                                 | 2                           |
+| Signaturschlüssel und Vertrauensanker | 5 bis 15 Jahre                                                  | 2 bis 4                     |
+| Build-Infrastruktur und CI-System     | 5 bis 8 Jahre                                                   | 3 bis 5                     |
+| Zuständige Personen                   | selten über 10 Jahre                                            | mehrfach                    |
+
+Diese Tabelle beschreibt allerdings nur die Upstream-Seite. Sie sagt, wann eine Basis nicht mehr versorgt wird, nicht, ob das Produkt ihr folgen kann. Genau in dieser Lücke liegt das eigentliche Problem, und sie ist der Gegenstand von Abschnitt 15.2.
+
+Daraus folgt die zentrale Aussage: **Über 25 Jahre ist nicht die einzelne CVE das Kostentreiberrisiko, sondern die Frage, ob ein Basiswechsel überhaupt zur Verfügung steht, und was er kostet, wenn er es tut.** Der Aufwand skaliert näherungsweise mit „Anzahl requalifizierungsauslösender Änderungen × Kosten je Requalifizierung". Beide Faktoren werden in der Architektur- und Bauteilphase festgelegt, nicht in der Wartung.
+
+### 15.2 Die harte Randbedingung: der Basiswechsel steht meist nicht zur Verfügung
+
+Das naheliegende Gegenmittel gegen alternde Software ist das Upgrade: neuere Komponentenversionen, neuere Yocto-LTS-Linie, neuerer Kernel. In Automotive und Medical scheitert es in der Wartungsphase regelmäßig, und zwar aus drei voneinander unabhängigen Gründen. Jeder einzelne genügt, um das Upgrade auszuschließen.
+
+**1. Zulassungs- und Homologationskosten.** Ein Wechsel der Yocto-Linie oder der Kernel-Reihe ist niemals eine reine Sicherheitsänderung. Er verändert Treiberversionen, Bibliotheks-ABIs, Scheduler- und Timing-Verhalten und damit potenziell jede validierte Eigenschaft des Systems. Die Freistellung aus Abschnitt 15.6, nach der ein reines Sicherheitsupdate keine erneute Genehmigungshandlung auslöst, greift bei einem Basiswechsel gerade nicht. Die Folge ist im Automotive-Fall eine Erweiterung der Typgenehmigung mit neuem RXSWIN und Nachweisen auf Fahrzeugebene, im Medical-Fall die Prüfung auf wesentliche Änderung, gegebenenfalls eine neue Einreichung, eine Aktualisierung der Risikoakte nach ISO 14971 und die Einbindung der Benannten Stelle. Der Aufwand liegt größenordnungsmäßig bei dem der ursprünglichen Integration zuzüglich der vollständigen Requalifizierung, mit Vorlaufzeiten von mehreren Quartalen. Ein solches Budget wird für eine funktionale Produktentscheidung freigegeben, praktisch nie für Sicherheitswartung allein.
+
+**2. Hardwaregrenzen und Wirkung auf systemkritische Funktionen.** Neuere Kernel, Toolchains und Basisbibliotheken kosten Flash, RAM und Rechenzeit. Die Ursachen sind bekannt und addieren sich: wachsendes Kernel-Image und größere Initramfs, gestiegener Speicherbedarf von glibc, systemd und den Basisdiensten, sowie die seit 2018 hinzugekommenen Gegenmaßnahmen auf Mikroarchitekturebene und die Kernel-Härtung, die messbar Durchsatz und Latenz kosten. Auf einem SoC, der unter Stückkostendruck knapp dimensioniert wurde, führt das zu zwei harten Grenzen:
+
+- **Zeitverhalten.** Wo eine systemkritische Funktion ein validiertes Zeitbudget hat, etwa eine Regelschleife, eine Reaktionszeit auf ein Watchdog- oder Sicherheitsereignis, eine Boot-bis-Betriebsbereitschaft-Zeit oder ein Erfassungstakt in der Bildgebung, kann ein Basiswechsel dieses Budget verletzen. Der Nachweis, dass er es nicht tut, ist selbst wieder eine vollständige Timing-Verifikation.
+- **Speicher- und Partitionsgrenzen.** Flash-Layout und A/B-Slot-Größen werden zur Produktionseinführung festgelegt und sind im Feld nicht änderbar. Ein Image, das nicht mehr in den Slot passt, ist nicht ausrollbar, unabhängig davon, wie gut es getestet ist.
+
+Das Upgrade scheitert hier also nicht am Aufwand, sondern daran, dass es physisch nicht passt oder eine zugesicherte Eigenschaft verletzt.
+
+**3. Hardwaretausch ist nur in Ausnahmefällen wirtschaftlich.** Der Austausch von Rechnereinheiten im Feld kommt praktisch nur bei teuren Geräten in kleinen Stückzahlen in Frage, etwa bildgebenden Systemen, Bestrahlungsanlagen, Laboranalytik, Bahn- und Sonderfahrzeugen. Dort lässt sich ein Board-Tausch pro Gerät amortisieren und ist teilweise ohnehin als Modernisierungsgeschäft eingeplant. Bei Stückzahlen im fünf- oder sechsstelligen Bereich, also bei Personenkraftwagen und bei Medizingeräten der Volumenklassen, ist ein Hardwaretausch eine rückrufähnliche Kampagne, deren Kosten pro Gerät alles andere dominieren. Er findet für Sicherheitswartung nicht statt. Was stattdessen geschieht, ist ein Hardware-Revisionswechsel **nur in der laufenden Produktion**, mit der Folge einer geteilten Flotte: Zwei oder mehr Hardwarestände mit unterschiedlichen Softwarebasen sind gleichzeitig im Feld zu versorgen. Das vergrößert die Wartungsfläche, statt sie zu verkleinern.
+
+**Konsequenz für die Strategie.** Der ursprünglich naheliegende Zweitakt aus Einfrieren und geplantem Generationswechsel bleibt das Wunschbild, ist aber für die Mehrzahl der Produkte nicht verfügbar. Realistisch ist:
+
+- **Die Basis bleibt über die gesamte Produktlebensdauer eingefroren.** Das ist der Normalfall, nicht der Ausnahmefall, und die Wartungsstrategie ist dafür auszulegen.
+- **Ein Generationswechsel ist nur dort einplanbar, wo er ohnehin fremdfinanziert ist:** bei einem funktionalen Major-Release, einem Modellwechsel mit Hardwarerevision oder einer geplanten Modernisierung im hochpreisigen Kleinserienfall. Er wird an diesen Anlass gehängt, nicht selbst begründet.
+- **Die Wahl der Basis ist eine Einmalentscheidung mit 25 Jahren Bindung.** Sie fällt in der Bauteil- und BSP-Phase und ist danach faktisch irreversibel. Das verschiebt das gesamte Gewicht dieses Abschnitts nach vorn in die Entwicklung, siehe 15.5.
+- **Hardware-Reserve ist eine Wartungsanforderung.** Flash-, RAM- und Rechenzeitreserve sowie Reserve im Zeitbudget sind explizit zu spezifizieren und gegen den Stückkostendruck zu verteidigen. Ohne dokumentierte Reserve ist auch ein Backport irgendwann nicht mehr ausrollbar, weil er das Image über die Slot-Grenze wachsen lässt.
+- **Die Wartungsklippe verschwindet nicht, sie wird zum verwalteten Risiko.** Wenn ein Fix auf der eingefrorenen Basis nicht mehr rückportierbar ist und ein Upgrade ausscheidet, bleibt nur die kompensierende Maßnahme: Funktion abschalten, Schnittstelle sperren, das Gerät netzseitig isolieren oder segmentieren (siehe [VPN, IPsec und WireGuard](./VPN_WireGuard.md)), verbunden mit dokumentierter Risikoakzeptanz und Kundeninformation. Diese Fälle sind ab der Mitte des Lebenszyklus der Regelfall und gehören von Anfang an in den Wartungsplan, nicht in eine Ausnahmebehandlung.
+
+Der Nebeneffekt der eingefrorenen Basis ist der einzige positive: Solange eine Komponentenversion unverändert bleibt, behält jede einmal getroffene `CVE_STATUS`-Entscheidung ihre Gültigkeit. Der Triage-Korpus wächst monoton und wird nie entwertet. Ein Versionssprung invalidiert dagegen einen großen Teil davon. Einfrieren ist damit nicht nur die erzwungene, sondern auch die für die laufende Triage günstigere Betriebsart. Der Preis wird ausschließlich am Ende fällig, in Form der nicht mehr behebbaren Restmenge.
+
+### 15.3 Hebel 1: Wartungsfläche verkleinern
+
+Jedes Paket, das nicht im Image ist, verursacht 25 Jahre lang keine Triage. Das ist der einzige Hebel mit dauerhaft superlinearer Wirkung.
+
+- **Image-Minimierung als Anforderung, nicht als Optimierung.** Zielgröße festlegen und als CI-Gate gegen `buildhistory` prüfen. Ein Paket, das nur wegen einer Standard-`IMAGE_FEATURES`-Zeile mitkommt, kostet über den Lebenszyklus mehr als seine Entfernung.
+- **`PACKAGECONFIG`-Disziplin.** Nicht genutzte Funktionen abschalten statt mitbauen. Der Effekt wirkt doppelt: kleinere Angriffsfläche und über `SPDX_INCLUDE_PACKAGECONFIG` (Abschnitt 4.1) direkt belegbare `not-applicable-config`-Begründungen.
+- **Kernel-Konfiguration hart schneiden.** Nicht benötigte Subsysteme und Treiber deaktivieren. Bei der Kernel-CVE-Flut (Abschnitt 6.3) entscheidet die `.config` darüber, ob eine Meldung überhaupt in die Restmenge gelangt.
+- **Zwei-Geschwindigkeiten-Architektur.** Netzexponierte Komponenten mit hoher CVE-Rate (TLS-Bibliothek, WLAN-Supplicant, Bluetooth-Stack, Browser-Engine, VPN-Endpunkt) haben eine völlig andere Wartungsfrequenz als Init, Dateisystem und Basisbibliotheken. Sie gehören in eine getrennt aktualisierbare Einheit, sei es ein OCI-Container, eine eigene Partition oder ein abgesetztes Modul. Ein Update dieser Einheit darf die Qualifikation der Basisplattform nicht berühren. **Unter der Randbedingung aus 15.2 ist das der wichtigste Architekturentscheid überhaupt:** Wenn die Basis dauerhaft eingefroren ist, ist diese Einheit der einzige Teil des Systems, der sich über 25 Jahre noch bewegen lässt. Sie braucht deshalb eigene mitgelieferte Bibliotheken statt Bindung an die Basis-`libc`, einen eigenen Update-Kanal, eine eigene niedrigere Qualifikationsklasse und ein eigenes, ausreichend bemessenes Flash-Budget.
+- **Netzwerkdienste entfernen, wo möglich.** Der `CVE_STATUS_NO_NETWORK`-Sammelfall aus Abschnitt 5.2 ist über 25 Jahre die wirksamste einzelne Begründung, aber nur belastbar, wenn die Architektur ihn tatsächlich hergibt.
+
+### 15.4 Hebel 2: Delta zu Upstream gegen null führen
+
+Wenn die Basis nach 15.2 eingefroren bleibt, ist die Rückportierbarkeit von Fixes die einzige verbleibende Wartungsfähigkeit. Sie hängt unmittelbar davon ab, wie weit der eigene Stand vom Upstream-Stand abweicht: Ein Upstream-Fix lässt sich auf einen nahezu unveränderten Baum meist mechanisch anwenden, auf einen stark divergierenden Vendor-Fork oft gar nicht. **Das Upstream-Delta bestimmt damit direkt, wie viele Jahre Sicherheitswartung überhaupt technisch möglich sind.** Kommt es doch zu einem Generationswechsel, wird zusätzlich jeder Downstream-Patch erneut bezahlt.
+
+- **Mainlining des BSP** ist eine Wartungsinvestition, keine Wohltat an die Gemeinschaft. Ein Device Tree und ein Treiber im Mainline-Kernel werden von Dritten mitgepflegt und mitgetestet; ein Vendor-Fork nicht.
+- **Vendor-Kernel-Forks vermeiden.** Ein SoC-Vendor-Kernel, der auf einer nicht mainline-nahen Basis liegt, ist der teuerste Einzelposten über 25 Jahre und blockiert zusätzlich jede SLTS-Option aus Abschnitt 15.5. Da die Basiswahl nach 15.2 nicht revidierbar ist, entscheidet dieser Punkt allein über die Versorgbarkeit des Produkts in den Jahren 10 bis 25.
+- **Patch-Bestand messen.** Anzahl und Zeilenumfang der Patches in `SRC_URI` je Rezept als Kennzahl im Reporting (Abschnitt 9.1) führen. Ein wachsender Patch-Bestand ist der Frühindikator dafür, dass die Rückportierbarkeit erodiert und die Wartungsklippe näher rückt.
+- **Upstream-First auch für Fixes.** Ein selbst entwickelter Sicherheitsfix, der nicht upstream landet, ist dauerhaft eigener Wartungsbestand. `backported-patch` ist der richtige `CVE_STATUS`, aber der teure.
+- **Änderungsumfang je Backport begrenzen.** Ein Backport, der Verhalten oder Zeitverhalten ändert, verliert die Freistellung aus 15.6 und wird selbst zum Zulassungsvorgang. Minimaler Patch statt Rückportierung ganzer Upstream-Serien, auch wenn das mehr Analyseaufwand bedeutet.
+
+### 15.5 Hebel 3: Basiswahl als Einmalentscheidung
+
+Nach 15.2 ist die Basiswahl in der Regel nicht wiederholbar. Sie muss deshalb beim Produktstart so getroffen werden, dass sie die gesamte Lebensdauer trägt, und nicht so, dass sie den nächsten Wechsel vorbereitet. Für den 25-Jahre-Horizont reicht die reine kernel.org-LTS-Linie dafür nicht. Die realistischen Optionen, in der Regel kombiniert:
+
+| Option                                                                             | Deckung                      | Einordnung                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **CIP SLTS** (Civil Infrastructure Platform)                                       | 10+ Jahre je Kernel-Reihe    | Für Industrie, Bahn und Energie entstanden, genau auf diesen Horizont ausgelegt. Yocto-seitig über `meta-cip` bzw. Debian-basiert über `isar-cip-core`. Die naheliegende Basis, wenn 25 Jahre gefordert sind |
+| **Debian ELTS** (Freexian)                                                         | 10 Jahre je Release          | Trägt die Userspace-Seite, wenn das Produkt nicht Yocto-nativ sein muss. Kombination mit CIP über ISAR ist etabliert                                                                                         |
+| **Kommerzieller LTS-Vertrag** (Wind River, Siemens, Timesys, Canonical und andere) | vertraglich, 10 bis 15 Jahre | Kauft Backport-Kapazität ein. Prüfen, ob der Anbieter die eigene Konfiguration wirklich abdeckt, nicht nur seine Referenzdistribution                                                                        |
+| **Eigene Backport-Mannschaft**                                                     | beliebig                     | Nur tragfähig, wenn die Wartungsfläche aus 15.3 klein genug ist. Werkzeugseitig unterstützt durch [Ericsson yocto-security-tools](./Yocto_Security_Tools.md)                                                 |
+| **Reine kernel.org-LTS**                                                           | 2 bis 6 Jahre                | Erzwingt fünf bis zehn Kernel-Migrationen, die nach 15.2 gar nicht finanzierbar sind. Für 25 Jahre nicht geeignet                                                                                            |
+
+Praktisch tragfähig ist ein gemischter Aufbau: SLTS- oder ELTS-Basis für Kernel und Basisbibliotheken, eingekaufte Backport-Kapazität mit vertraglichem Enddatum **jenseits** des Produktlebensendes, und eigene Backports nur für die wenigen produktspezifischen Komponenten. Entscheidend ist die zeitliche Rechnung beim Produktstart: Startet die Serienfertigung in Jahr 0 und läuft das letzte gefertigte Gerät 25 Jahre, muss die Versorgung bis Jahr 25 plus Produktionszeitraum reichen. Eine Basis, deren zugesagte Versorgung vorher endet, erzeugt eine Lücke, die später mangels Upgrade-Option nicht mehr geschlossen werden kann.
+
+**Für das Referenz-Setup bedeutet das:**
+
+- Die Auswahl der Basis wird als Anforderung mit Nachweis geführt, nicht als Vorliebe: zugesagtes Supportende schriftlich, vom Anbieter, gegen den geplanten Produktlebenszyklus geprüft.
+- Die Configuration Template aus Abschnitt 3.1 wird zusätzlich für die jeweils nächste in Frage kommende Basis gepflegt und nightly gebaut, allerdings mit klar anderem Zweck als ursprünglich naheliegt: nicht als vorbereiteter Generationswechsel, sondern als **laufende Machbarkeitsmessung**. Der Nightly-Build gegen die neuere Linie beantwortet fortlaufend zwei Fragen, deren Antwort sich über die Jahre verschlechtert: Passt das Image noch in die Flash-Slots, und hält das Zeitverhalten die validierten Budgets ein? Bricht eine der beiden, ist der Generationswechsel endgültig ausgeschlossen und die Wartungsstrategie muss vollständig auf Backport und kompensierende Maßnahmen umstellen.
+- Diese Messung gehört ins Reporting (Abschnitt 9.1) als zwei Kennzahlen: Abstand zur Slot-Grenze und Abstand zum Zeitbudget, jeweils für die aktuelle und die nächste Basis.
+
+### 15.6 Hebel 4: Regulatorische Auslöser vermeiden
+
+Der eigentliche „Impact" ist selten der Patch, sondern das, was er auslöst. Beide Domänen kennen eine Schwelle, unterhalb derer ein Update keine erneute Zulassungs- oder Genehmigungshandlung erfordert. Die Architektur ist so zu bauen, dass Sicherheitsupdates verlässlich unterhalb dieser Schwelle bleiben.
+
+**Automotive:**
+
+- **UN-R156 (SUMS)** verlangt ein dokumentiertes Update-Management-System und die Kennzeichnung genehmigungsrelevanter Softwarestände über **RXSWIN**. Ein Update, das keinen genehmigungsrelevanten Parameter verändert, führt nicht zur Erweiterung der Typgenehmigung. Daraus folgt die Entwurfsregel: genehmigungsrelevante Funktionen und Sicherheitswartung so trennen, dass ein Security-Release nie beides berührt.
+- **UN-R155 (CSMS)** verlangt Überwachung über den gesamten Lebenszyklus, also genau den Monitor-Kreislauf aus Abschnitt 2. Der Nachweis ist Genehmigungsvoraussetzung, nicht optional (siehe [Maintenance](./Maintenance.md)).
+- **ISO 26262-8** verlangt für jede Änderung eine Impact-Analyse. Deren Eingangsdatum ist der Paket- und Konfigurations-Diff, den `buildhistory` (Abschnitt 3.2) ohne Zusatzaufwand liefert. Wer den Diff automatisiert an die Anforderungsverfolgung koppelt, senkt die Kosten je Änderung dauerhaft.
+- **ISO 24089** regelt die Update-Entwicklung selbst und ist der Ort, an dem die Trennung von Security- und Funktionsupdate prozessual verankert wird.
+
+**Medical:**
+
+- **IEC 62304** Kapitel 6 (Softwarewartungsprozess) verlangt Wartungsplan, Problem- und Änderungsanalyse sowie kontrollierte Umsetzung; Kapitel 5.3 regelt SOUP. Für Linux ist die Einstufung als SOUP der Normalfall, mit den Konsequenzen aus [OSS Qualification](../compliance/OSS_Qualification.md). Die dortige Kernaussage bleibt der wichtigste Einzelhebel: Architektur so schneiden, dass Linux nicht sicherheitsverantwortlich ist. Eine Komponente in Klasse A kostet über 25 Jahre einen Bruchteil derselben Komponente in Klasse C.
+- **IEC 81001-5-1** beschreibt den Sicherheitslebenszyklus einschließlich Patch-Management und ist die Norm, gegen die die Wartungskadenz aus Abschnitt 10 argumentiert wird.
+- **FDA §524B** verlangt einen Postmarket-Plan zur Überwachung und Behebung sowie die Fähigkeit, Updates sicher auszuliefern. Für die Frage, ob eine Änderung eine neue 510(k)-Einreichung auslöst, gilt die FDA-Leitlinie zu Softwareänderungen: Änderungen, die ausschließlich der Cybersicherheit dienen und Sicherheit oder Wirksamkeit sonst nicht berühren, führen in der Regel nicht zu einer neuen Einreichung. Genau diese Abgrenzung muss die Release-Struktur abbilden können.
+- **MDR** und die Frage der wesentlichen Änderung folgen der MDCG-Leitlinienlage; für die Cybersicherheitsanforderungen selbst ist [MDCG 2019-16](https://health.ec.europa.eu/) einschlägig.
+
+**Gemeinsame Entwurfsregel:** Eine getrennte Security-Release-Linie ist in Abschnitt 12 bereits als CRA-Anforderung geführt. Über 25 Jahre ist sie darüber hinaus das Instrument, das die Zulassungskosten begrenzt. Sie muss technisch erzwungen sein, etwa durch getrennte Rezept- und Release-Zweige und ein CI-Gate, das ein Security-Release mit funktionalen Änderungen ablehnt.
+
+**Wo die Freistellung endet:** Sie trägt für eng begrenzte Backports auf einer unveränderten Basis. Sie trägt nicht für einen Wechsel der Kernel-Reihe, der Yocto-Linie, der Toolchain oder der `libc`, weil dabei Verhalten und Zeitverhalten des gesamten Systems neu nachzuweisen sind. Das ist die regulatorische Seite der Randbedingung aus 15.2 und der Grund, warum ein Basiswechsel praktisch nur an einem ohnehin stattfindenden funktionalen Release hängen kann. Diese Grenze ist mit Zulassungsstelle, Benannter Stelle beziehungsweise OEM **vor** dem Serienstart abzustimmen und schriftlich festzuhalten. Sie nachträglich zu klären, wenn der erste nicht rückportierbare Fix ansteht, ist der teuerste denkbare Zeitpunkt.
+
+### 15.7 Hebel 5: Nachweisproduktion automatisieren
+
+Über 25 Jahre ist die Beweisführung teurer als die Codeänderung. Was nicht automatisiert erzeugt wird, wird irgendwann nicht mehr erzeugt.
+
+- **Regressionstestsuite als langlebiges Asset.** Sie muss das Build-System überleben, also außerhalb der Yocto-Metadaten versioniert und mit Anforderungsverfolgung verknüpft sein. Die Aktivitäten aus [OSS Qualification Talk](../compliance/OSS_Qualification_Talk.md) (Lizenzprüfung, Health Check, statische Analyse, OSS-Tests) sind dort bereits als „je Release" getaktet; für 25 Jahre gehört jeder dieser Läufe vollständig automatisiert und sein Ergebnis in die Registry.
+- **Impact-Analyse aus dem Build ableiten.** `buildhistory`-Diff plus SPDX-Diff plus Kernel-`.config`-Diff ergeben zusammen die Änderungsliste, die die Impact-Analyse ohnehin braucht. Diese drei Diffs als Standardartefakt jedes Wartungsreleases erzeugen.
+- **Testevidenz in die Registry.** Das Bündel aus Abschnitt 8 wird um Testberichte, Prüfstands-Konfiguration und Ergebnis-Hashes erweitert. Ein Auditnachweis, der nur im CI-System liegt, ist mit dem CI-System weg.
+- **Testhardware ist selbst ein EOL-Risiko.** Prüfstände, HIL-Aufbauten und Referenzgeräte müssen für die gesamte Wartungsdauer beschaffbar oder eingelagert sein. Emulation (QEMU) trägt einen Teil der Regression, ersetzt aber keine hardwareabhängigen Nachweise.
+
+### 15.8 Hebel 6: Infrastruktur und Kryptographie überleben lassen
+
+- **Build-Umgebung konservieren.** Pro Release ein archiviertes, reproduzierbares Container-Image des Build-Hosts, zusammen mit dem `install-buildtools`-Tarball aus Abschnitt 3.1. Der Host-Toolstand ist sonst der stille Reproduzierbarkeitsbruch in Jahr 12.
+- **Formatwahl auf Langlebigkeit prüfen.** Git, SPDX-3.0-JSON und CSAF-JSON sind lesbar, auch wenn das erzeugende Werkzeug verschwunden ist. Werkzeugeigene Datenbanken sind es nicht. Das gilt besonders für den Triage-Korpus: `CVE_STATUS` liegt in Git und ist damit langlebiger als jedes Ticketsystem.
+- **Retention neu bemessen.** Abschnitt 8 nennt „Supportzeitraum plus Puffer". Bei 25 Jahren heißt das 30 Jahre Aufbewahrung für Registry, Source-Mirror und Testevidenz, mit einem geplanten Medien- und Formatmigrationszyklus. Ein Speicherort ohne Migrationsplan ist ein Datenverlust mit Verzögerung.
+- **Schlüsselwechsel von Anfang an vorsehen.** Kein Signaturschlüssel und kein Vertrauensanker hält 25 Jahre. Der Update-Mechanismus muss den Wechsel des Signaturschlüssels und die Erneuerung des Vertrauensankers im Feld beherrschen, über einen Weg, der nicht selbst von dem zu erneuernden Anker abhängt. Dieselbe Anforderung gilt für Gerätezertifikate, siehe [VPN, IPsec und WireGuard](./VPN_WireGuard.md).
+- **Post-Quantum-Übergang einplanen.** Ein Gerät, das 2026 ausgeliefert wird und bis 2051 läuft, wird seine Signaturverfahren wechseln müssen. Für Firmware- und Update-Signaturen sind die zustandsbehafteten Hash-basierten Verfahren nach NIST SP 800-208 (LMS, XMSS) heute schon zugelassen und der pragmatische Weg; ML-DSA (FIPS 204) und SLH-DSA (FIPS 205) sind die allgemeinen Nachfolger. Entscheidend ist nicht die Verfahrenswahl heute, sondern dass der Bootloader Krypto-Agilität und einen Verfahrenswechsel im Feld überhaupt zulässt. Ein fest verdrahteter RSA-Verifizierer im ROM-Bootloader ist an dieser Stelle nicht korrigierbar.
+- **Zeitquelle.** Zertifikats- und Signaturprüfungen brauchen eine plausible Uhr. Über 25 Jahre sind Pufferbatterie und Rollover-Verhalten der RTC selbst ein Wartungsthema.
+
+### 15.9 Hebel 7: Beschaffung, Vertrag und Organisation
+
+- **Halbleiter-Longevity gegen Produktlebensdauer prüfen.** Longevity-Programme laufen typisch 10 bis 15 Jahre und decken 25 Jahre nicht ab. Der Revisionswechsel betrifft nach 15.2 aber nur die laufende Produktion, nicht den Feldbestand. Zu planen ist deshalb nicht ein Hardwaretausch, sondern der **Parallelbetrieb mehrerer Hardware- und Softwarestände** über den Rest des Lebenszyklus. Jeder zusätzliche Stand vervielfacht Triage, Testumfang und Registry-Pflege; die Zahl der gleichzeitig versorgten Baselines gehört deshalb begrenzt und ins Reporting.
+- **Reserve als Bauteilanforderung.** Flash-, RAM- und CPU-Reserve sowie Reserve im Zeitbudget sind vor der Bauteilauswahl zu quantifizieren und als Anforderung zu führen, mit einer benannten Verantwortung für ihre Verteidigung gegen Stückkostenoptimierung. Nach 15.2 ist das die einzige Möglichkeit, die Ausrollbarkeit späterer Backports überhaupt zu erhalten; nachrüsten lässt sie sich nicht.
+- **Hardwaretausch nur dort einplanen, wo er trägt.** Bei hochpreisigen Kleinserien ist ein Board- oder Rechnerwechsel im Feld ein reguläres, teils eingeplantes Modernisierungsgeschäft und eröffnet den Generationswechsel. Bei Volumenprodukten ist er es nicht. Diese Unterscheidung gehört in die Wartungsstrategie geschrieben, weil sie darüber entscheidet, ob die Jahre 15 bis 25 durch Upgrades oder ausschließlich durch kompensierende Maßnahmen abgedeckt werden.
+- **Vertragliche Absicherung statt Hoffnung.** SBOM-Lieferpflicht, Update-Zusage über die Produktlebensdauer mit benanntem Enddatum, Quellcode-Hinterlegung für das BSP und ein benannter Sicherheitskontakt gehören in den Liefervertrag. Fehlt das, ist es ein Beschaffungsproblem und in der Wartung nicht mehr reparierbar (Abschnitt 4.4). Da die Basis nicht wechselbar ist, ist der Lieferant für die gesamte Laufzeit gesetzt; die Lieferantenbewertung muss diesem Umstand entsprechen.
+- **Sunset-Plan.** Das Ende der Versorgung ist zu planen und zu kommunizieren, nicht eintreten zu lassen. Sowohl CRA als auch die FDA-Postmarket-Lage erwarten eine dokumentierte Aussage darüber, wie lange versorgt wird und was danach gilt.
+- **Personelle Kontinuität.** 25 Jahre übersteigen jede Betriebszugehörigkeit. Der begründete `CVE_STATUS`-Korpus ist das institutionelle Gedächtnis des Produkts; die in Abschnitt 5.2 festgelegte Konvention aus Reason, Sachbegründung, Datum und Ticket ist deshalb keine Formalie, sondern die Übergabefähigkeit selbst.
+
+### 15.10 Kadenzmodell über den Lebenszyklus
+
+| Phase                | Zeitraum                                                               | Regime                                                                                                                                                                                                                                                         |
+| -------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entwicklung          | Jahr -3 bis 0                                                          | Bauteil- und BSP-Auswahl unter Longevity-Gesichtspunkten, Hardware-Reserve spezifizieren, Wartungsfläche festlegen, Zwei-Geschwindigkeiten-Architektur, Schlüssel- und Update-Konzept mit Wechselfähigkeit, Freistellungsgrenze mit Zulassungsstelle abstimmen |
+| Aktive Pflege        | Jahr 0 bis 5                                                           | Kadenz nach Abschnitt 10 unverändert, LTS-Stable-Updates der gewählten Reihe monatlich, Quartals-Wartungsrelease                                                                                                                                               |
+| Stabilisierte Pflege | Jahr 5 bis 12                                                          | Basis eingefroren, ausschließlich Rückportierung, Wartungsrelease halbjährlich, Security-Release ad hoc. Nightly gegen die nächste Basis läuft als Machbarkeitsmessung (Slot-Grenze, Zeitbudget)                                                               |
+| Verlängerte Pflege   | Jahr 12 bis 20                                                         | SLTS- oder Vertragsbasis trägt, eigener Backport-Anteil steigt, Triage-Restmenge sinkt durch stabilen `CVE_STATUS`-Korpus. Erste nicht rückportierbare Fälle: kompensierende Maßnahme statt Upgrade, mit dokumentierter Risikoakzeptanz                        |
+| Auslauf              | Jahr 20 bis 25                                                         | Nur noch `Act`-Fälle nach SSVC, überwiegend über Abschaltung, Isolation und Segmentierung beantwortet. Sunset-Kommunikation, Nachweisbestand für die Aufbewahrungsfrist konsolidiert                                                                           |
+| Durchgehend          | Jahr 0 bis 25                                                          | Täglicher `sbom-cve-check` gegen die Registry, jährliche Trockenübung des Meldewegs, halbjährliches EOL-Review, Pflege aller gleichzeitig im Feld stehenden Baselines                                                                                          |
+| Nur falls verfügbar  | an ein funktionales Major-Release oder eine Hardwarerevision gekoppelt | Generationswechsel mit vollem Regressions- und Zulassungsumfang. Nicht eigenständig planbar, siehe 15.2                                                                                                                                                        |
+
+Die tägliche Überwachung bleibt über den gesamten Zeitraum unverändert, weil sie nach Abschnitt 6.1 vom Build entkoppelt ist. Genau das ist der Grund, warum das Monitoring in Jahr 20 noch funktioniert, während der zugehörige Build-Container längst nur noch Archivmaterial ist. Ebenso verschiebt sich das Wartungsergebnis über die Phasen: In der ersten Hälfte des Lebenszyklus ist die Antwort auf eine Schwachstelle überwiegend ein Patch, in der zweiten Hälfte überwiegend eine begründete Nichtbehebung mit kompensierender Maßnahme. Das ist kein Prozessversagen, sondern die Folge der Randbedingung aus 15.2, und es muss gegenüber Kunden, Prüfern und Zulassungsstellen von Anfang an so vertreten werden.
+
+### 15.11 Was das Setup dafür schon leistet und was fehlt
+
+Bereits tragfähig für den langen Horizont:
+
+- Entkopplung von Build und Scan (Abschnitt 2), damit ein Release aus Jahr 3 auch in Jahr 23 noch bewertbar ist.
+- Registry als unveränderlicher, signierter Nachweisbestand (Abschnitt 8), unabhängig von BitBake.
+- `CVE_STATUS` in Git als versionierter, reviewbarer und übergabefähiger Triage-Korpus (Abschnitt 5.2).
+- Source-Mirror und `sources-fixed-revisions.json` als Reproduzierbarkeitsgrundlage (Abschnitte 3.1 und 3.3).
+
+Was für 25 Jahre ergänzt werden muss:
+
+- Zweite, dauerhaft gebaute Konfiguration gegen die nächste Basis, als laufende Machbarkeitsmessung von Slot-Grenze und Zeitbudget (15.5).
+- Archivierter Build-Container plus Buildtools je Release.
+- Testevidenz und Prüfstandskonfiguration als Teil des Registry-Bündels.
+- Schlüsselwechsel- und Vertrauensanker-Erneuerung im Update-Mechanismus, einschließlich Post-Quantum-Pfad.
+- Kennzahlen „Patch-Bestand je Rezept", „Abstand zur Flash-Slot-Grenze" und „Abstand zum Zeitbudget" im Reporting, als Frühindikatoren für die Wartungsklippe.
+- Prozess für kompensierende Maßnahmen: definierter Weg von „Fix nicht rückportierbar" über technische Ersatzmaßnahme und dokumentierte Risikoakzeptanz bis zur Kundeninformation, mit `CVE_STATUS`-Abbildung (`upstream-wontfix` beziehungsweise `unpatched` mit Begründung) statt stiller Duldung.
+- Medien- und Formatmigrationsplan für eine Aufbewahrung von 30 Jahren.
+
+**Was das Setup nicht leisten kann:** Es hält den Nachweis- und Bewertungsapparat 25 Jahre lang funktionsfähig, aber es schafft keine Behebungsfähigkeit, die die Hardware nicht hergibt. Ob ein Fix am Ende ausrollbar ist, entscheidet die Dimensionierung des Geräts und die Wahl der Basis, beides Entscheidungen aus der Entwicklungsphase. Ein Wartungskonzept, das diese Grenze nicht offenlegt, verspricht mehr, als die Technik einlösen kann.
+
+## 16. Debian als Alternative zu Yocto
+
+Aus Abschnitt 15 folgt die Frage, ob Yocto für einen Horizont von 15 bis 25 Jahren überhaupt die richtige Basis ist. Die Yocto-LTS-Linie trägt vier Jahre, Debian stable plus LTS trägt fünf und mit ELTS zehn Jahre je Release, und die Sicherheitsarbeit wird dabei von der Distribution geleistet statt vom Produktteam. Der Vergleich lohnt deshalb unabhängig davon, wie die Entscheidung am Ende ausfällt.
+
+### 16.1 Die drei Wege, Debian in ein Produkt zu bringen
+
+| Weg                                        | Werkzeug                                                                                          | Charakter                                                                                                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Installiertes Debian**                   | `debootstrap`, `mmdebstrap`, Installer                                                            | Veränderliches System mit `apt`, Updates aus dem Repository. Für Geräte mit reichlich Ressourcen und Betreiberzugriff, aber ohne definierten Auslieferungsstand |
+| **Gebautes Image aus Debian-Binärpaketen** | **ISAR** (Siemens, BitBake-basiert), **ELBE** (Linutronix, XML-basiert), **debos** (YAML-Rezepte) | Reproduzierbares, unveränderliches Image mit definiertem Paketstand. Der für Embedded relevante Weg                                                             |
+| **Debian-Derivat mit Langzeitpflege**      | **CIP Core** (`isar-cip-core`) mit SLTS-Kernel, kommerzielle ELTS-Verträge                        | Debian-Userspace plus auf 10+ Jahre ausgelegter Kernel. Die Kombination, die den Horizont aus 15.5 adressiert                                                   |
+
+**ISAR** ist dabei der interessanteste Fall, weil es BitBake als Engine verwendet, aber Debian-Binärpakete als Inhalt. Vorhandenes Yocto-Wissen zu Layern, Rezepten und Konfiguration bleibt nutzbar, während der Compile-Aufwand entfällt. Eigene Pakete werden über `sbuild` gebaut und in ein lokales Repository eingespeist. Das ist auch der Weg, den CIP für seine Referenzimplementierung geht.
+
+### 16.2 Vergleich
+
+| Kriterium                  | Yocto / OpenEmbedded                                              | Debian-basiert (ISAR, ELBE, debos)                                                             |
+| -------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Inhalt                     | aus Quellen gebaut, alles selbst kompiliert                       | vorgebaute Binärpakete der Distribution                                                        |
+| Build-Dauer                | Stunden bis Tage ohne sstate                                      | Minuten bis wenige Stunden                                                                     |
+| Image-Größe                | frei skalierbar, unter 10 MB möglich                              | praktisch ab etwa 100 MB, Abhängigkeiten schwerer zu schneiden                                 |
+| Compile-Zeit-Konfiguration | vollständig über `PACKAGECONFIG`, eigene Flags, eigenes Hardening | nur die Distributions-Defaults, außer man baut das Paket selbst neu                            |
+| Custom-SoC und BSP         | Kerngeschäft, Vendor-Layer üblich                                 | eigenes Kernel- und Bootloader-Rezept nötig, Debian-Kernel passt selten                        |
+| Architekturen              | breit, auch exotisch                                              | die Debian-Portliste, praktisch arm64, armhf, x86-64, riscv64                                  |
+| Reproduzierbarkeit         | `OEEquivHash`, Hash-Equivalence-Server                            | Pinning gegen `snapshot.debian.org` plus Debians eigene Reproducible-Builds-Arbeit             |
+| Quellcode-Herausgabe       | `archiver`-Klasse                                                 | `apt source` gegen den Snapshot, Debian liefert Quellpakete mit                                |
+| SBOM                       | `create-spdx`, purl-Qualität ist Handarbeit (Abschnitt 4.3)       | `dpkg`-Datenbank im Image, purl `pkg:deb/debian/...` ist eindeutig und von Scannern verstanden |
+| CVE-Datenlage              | keine Distro-Quelle, Triage vollständig selbst (Abschnitt 5)      | **Debian Security Tracker**: Bewertung je Paket, Suite und CVE, inklusive Backport-Stand       |
+| Supportdauer               | 4 Jahre je LTS-Linie                                              | 5 Jahre stable plus LTS, 10 Jahre mit ELTS, mit CIP-Kernel 10+                                 |
+| Personalverfügbarkeit      | Spezialwissen BitBake                                             | verbreitetes Distributionswissen                                                               |
+| Lizenz-Compliance          | über SPDX und `archiver`                                          | Debian-Copyright-Dateien sind maschinenlesbar und geprüft                                      |
+
+### 16.3 Der entscheidende Unterschied: wer die Triage macht
+
+Der gesamte Apparat aus den Abschnitten 5 bis 7 dieses Dokuments existiert, weil für ein Yocto-Image niemand außer dem Produktteam die Frage beantwortet, ob eine CVE die eingebaute Version tatsächlich betrifft. Es gibt keinen Yocto-Feed mit Backport-Bewusstsein, deshalb müssen `CVE_STATUS`, VEX-Manifest und SSVC-Baum diese Lücke füllen.
+
+Bei einer Debian-Basis leistet den größten Teil davon das Debian-Sicherheitsteam. Der Security Tracker sagt je Paket und je Suite, ob eine CVE offen, gefixt, nicht betroffen oder als „no-dsa" eingestuft ist, und er berücksichtigt Backports. Diese Bewertung ist werkzeugseitig konsumierbar: Der Debian-Provider ist unter anderem in [Grype](./Grype.md) enthalten. Praktisch bedeutet das eine erhebliche Reduktion der Restmenge, die überhaupt in die eigene Triage gelangt.
+
+Der Preis dafür ist Kontrollverlust: Die Bewertung stammt aus einer fremden Quelle mit eigenen Prioritäten, die den konkreten Produktkontext nicht kennt. Ein „no-dsa" der Distribution ist keine produktbezogene Betroffenheitsaussage. VEX und die Konvention aus Abschnitt 5.2 bleiben deshalb nötig, ihre Menge sinkt aber deutlich.
+
+### 16.4 Wo Debian nicht trägt
+
+- **Enge Ressourcenbudgets.** Wo Flash und RAM knapp sind, gewinnt Yocto klar. Die Randbedingung aus 15.2 verschärft das: Ein Debian-Image, das die Flash-Slots schon zum Serienstart ausreizt, hat keine Reserve für 25 Jahre Sicherheitswartung.
+- **Eigene Compile-Optionen.** Hardening-Flags, abgeschaltete Funktionen, minimierte Abhängigkeiten sind bei Binärpaketen nur durch Neubau erreichbar. Damit verliert man den Hauptvorteil und übernimmt zusätzlich Wartungsbestand.
+- **Wartungsflächen-Argument aus 15.3.** Debian-Pakete ziehen Abhängigkeiten, die Yocto über `PACKAGECONFIG` nicht mitbauen würde. Jedes zusätzliche Paket ist über den Lebenszyklus Triage-Aufwand, auch wenn die Distribution ihn teilweise abnimmt.
+- **Custom-Hardware.** Kernel, Bootloader und BSP bleiben in jedem Fall eigene Arbeit. Debian löst das Userspace-Problem, nicht das BSP-Problem.
+- **Qualifikationsargumentation.** Wo nach [OSS Qualification](../compliance/OSS_Qualification.md) der vollständige Nachweis über Herkunft und Bauart jeder Komponente gefordert ist, ist ein selbst gebauter Stand leichter zu vertreten als ein zugekaufter Binärstand, auch wenn dessen Quellen offenliegen.
+
+### 16.5 Entscheidungshilfe und Mischformen
+
+- **Yocto**, wenn das Ressourcenbudget eng ist, ein Custom-SoC im Spiel ist, Compile-Zeit-Konfiguration gebraucht wird oder die Qualifikation vollständige Bauhoheit verlangt.
+- **Debian mit ISAR oder ELBE**, wenn die Hardware mainline-nah und ausreichend dimensioniert ist, der Userspace groß ist, der Horizont 15 Jahre übersteigt und die Sicherheitsarbeit der Distribution genutzt werden soll.
+- **CIP Core**, wenn beides zutrifft: Debian-Userspace mit ELTS und SLTS-Kernel ist die einzige Kombination, die für 25 Jahre eine zugesagte Versorgung beider Hälften vorweisen kann.
+- **Mischform entlang der Zwei-Geschwindigkeiten-Architektur aus 15.3:** Yocto für die eingefrorene, ressourcenkritische Basisplattform, Debian-basierte Container für die netzexponierte, schnell zu aktualisierende Einheit. Damit trägt jede Seite dort, wo sie stark ist, und die Sicherheitsupdates mit der höchsten Frequenz laufen über den Pfad mit der besten Datenlage.
+
+### 16.6 Was sich am Referenz-Setup ändert
+
+| Abschnitt         | Bei Debian-Basis                                                                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.1 Pinning       | Statt Layer-SHAs wird gegen `snapshot.debian.org` mit festem Zeitstempel gepinnt; das Snapshot-Datum tritt an die Stelle von `sources-fixed-revisions.json` |
+| 3.3 Source-Mirror | Eigener Debian-Mirror inklusive Quellpaketen, gleiche Begründung wie dort                                                                                   |
+| 4 SBOM            | Aus der `dpkg`-Datenbank erzeugt, purl-Qualität ist im Wesentlichen gelöst; der Aufwand aus 4.3 entfällt weitgehend                                         |
+| 5 VEX             | Bleibt nötig, aber mit kleinerer Menge, weil der Security Tracker vorfiltert                                                                                |
+| 6 CVE-Erkennung   | [Grype](./Grype.md) oder ein vergleichbares Werkzeug mit Debian-Provider wird Primärwerkzeug statt Zweitscanner                                             |
+| 8 Registry        | Unverändert, das Bündel enthält statt der Layer-Revisionen den Snapshot-Zeitstempel und die Paketliste                                                      |
+| 9 bis 12          | Unverändert, die Nachweisführung ist basisunabhängig                                                                                                        |
+
+Die Architekturprinzipien aus Abschnitt 2, insbesondere die Entkopplung von Build und Scan, gelten unverändert. Sie sind der Grund, warum ein Basiswechsel zwischen Yocto und Debian den Nachweisapparat nicht mit umstürzt.
+
+## 17. Over-the-Air-Updates und ihre Bedeutung für die Security Maintenance
+
+### 17.1 Warum OTA die Voraussetzung und nicht die Ergänzung ist
+
+Alles in den Abschnitten 1 bis 16 erzeugt Wissen: welche Komponenten enthalten sind, welche Schwachstellen relevant sind, welcher Fix nötig ist. Nichts davon verändert den Zustand eines Geräts im Feld. Diese Lücke schließt allein der Update-Weg. **Ohne belastbaren Auslieferungskanal ist Schwachstellenmanagement eine Dokumentationsübung**, und die Wartungskadenz aus Abschnitt 10 beschreibt dann nur, wie schnell ein Fix gebaut wird, nicht wie schnell er wirkt.
+
+Regulatorisch ist der Kanal nicht optional:
+
+- **CRA Anhang I Teil II** verlangt, Sicherheitsupdates unverzüglich, kostenlos und getrennt von Funktionsupdates zu verteilen. Ein Gerät ohne Update-Mechanismus kann diese Anforderung nicht erfüllen, unabhängig von der Qualität des Prozesses dahinter.
+- **UN-R156** macht das Software-Update-Management-System zur Genehmigungsvoraussetzung, einschließlich der Nachweise über sichere Auslieferung und Zustandsbedingungen des Fahrzeugs.
+- **FDA §524B** verlangt für Medizinprodukte ausdrücklich die Fähigkeit, Updates und Patches sicher auszuliefern, als Teil des Postmarket-Plans.
+
+Praktisch heißt das: Die Update-Fähigkeit ist eine Anforderung aus der Wartung an die Architektur, und sie fällt in derselben frühen Phase wie die Entscheidungen aus 15.2.
+
+### 17.2 Verfahren
+
+| Verfahren                        | Charakter                                                                                                        | Einordnung                                                                                                                |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **A/B-Redundanz (Dual-Bank)**    | Zwei vollständige Rootfs-Slots, Bootloader schaltet um, Boot-Zähler erzwingt Rückfall bei fehlgeschlagenem Start | Der Standard für Embedded. Atomar, rückrollbar, unabhängig vom Zustand des laufenden Systems                              |
+| **Einzelslot mit Recovery**      | Ein Rootfs plus minimales Recovery-Image                                                                         | Halbiert den Flash-Bedarf, verlängert aber die Ausfallzeit und macht den Rückfall aufwendiger                             |
+| **Dateibasiert / OSTree**        | Baumweise Aktualisierung mit gemeinsamen Objekten, Rückfall über Deployments                                     | Speichereffizient bei häufigen kleinen Änderungen, komplexerer Zustandsraum                                               |
+| **Delta-Updates**                | Nur die Differenz wird übertragen, etwa über `casync`/`desync` oder blockweise Verfahren                         | Reduziert Übertragungsvolumen erheblich, relevant bei Mobilfunkanbindung. Ändert nichts an der Slot-Größe                 |
+| **Container-/OCI-Updates**       | Nur die abgesetzte Einheit wird ersetzt                                                                          | Der Pfad für die schnelle Hälfte der Zwei-Geschwindigkeiten-Architektur aus 15.3                                          |
+| **Paketbasiert (`apt`, `opkg`)** | Einzelpakete im laufenden System                                                                                 | Für Produktgeräte ungeeignet: Der resultierende Zustand ist nicht mehr eindeutig und damit weder testbar noch nachweisbar |
+
+Yocto-seitig sind **RAUC** (`meta-rauc`), **SWUpdate** (`meta-swupdate`), **Mender** (`meta-mender`) und **Aktualizr/Uptane** (`meta-updater`) die verbreiteten Implementierungen; auf Debian-Basis (Abschnitt 16) kommen dieselben Werkzeuge zum Einsatz, RAUC und SWUpdate sind dort ebenso üblich.
+
+### 17.3 Der Update-Mechanismus ist selbst Angriffsfläche
+
+Ein Update-Kanal ist der direkteste Weg, beliebigen Code auf ein Gerät zu bringen. Er braucht deshalb dieselbe Sorgfalt wie die Fixes, die er ausliefert.
+
+- **Signatur des Bundles, nicht des Transports.** TLS schützt die Strecke, nicht das Artefakt. Die Prüfung muss auf dem Gerät gegen einen im Secure Boot verankerten Vertrauensanker erfolgen. Zur Erneuerung dieses Ankers über 25 Jahre siehe 15.8 und die PKI-Abschnitte in [VPN, IPsec und WireGuard](./VPN_WireGuard.md).
+- **Anti-Rollback.** Ein Angreifer, der eine ältere, signierte Version mit bekannter Lücke einspielen darf, hebt jede Sicherheitswartung auf. Gegenmaßnahme ist ein monotoner Versionszähler, im Idealfall in Fuses oder einem gesicherten Speicher. Der Konflikt zur gewünschten Rückfallebene ist real und wird üblicherweise so gelöst: Rückfall auf die unmittelbar vorherige Version innerhalb eines Zeit- oder Bootfensters erlaubt, danach Sperre.
+- **Uptane** ist im Automotive-Umfeld das etablierte Sicherheitsmodell für den Kanal selbst. Es trennt Image- und Director-Repository und adressiert damit Angriffe, die eine reine Signaturprüfung nicht abdeckt, insbesondere das Einfrieren von Updates und das Zusammenstellen inkonsistenter Versionsmengen über mehrere Steuergeräte.
+- **Zustandsbedingungen.** Ein Update darf den sicheren Betrieb nicht unterbrechen. Automotive verlangt definierte Fahrzeugzustände und die Zustimmung des Halters, Medizintechnik den ungestörten klinischen Betrieb und in aller Regel die Freigabe des Betreibers. Beides begrenzt die erreichbare Ausrollgeschwindigkeit und gehört in die Reaktionszeitzusage.
+
+### 17.4 Was OTA an der Wartungsstrategie ändert
+
+- **Die Reaktionszeit wird messbar und endet nicht beim Release.** Eine SSVC-Kategorie `Act` mit einer Zusage von 14 Tagen ist wertlos, wenn der Rollout drei Monate braucht. Die relevante Kennzahl ist nicht „Fix verfügbar", sondern **Zeit von der Bewertung bis zur Abdeckung eines definierten Flottenanteils**. Sie gehört ins Reporting nach Abschnitt 9.1.
+- **Die Flotte konvergiert nie vollständig.** Geräte sind offline, abgeschaltet, außer Betrieb oder verweigern das Update. Es sind dauerhaft mehrere Softwarestände im Feld zu versorgen, was den Punkt aus 15.9 zusätzlich verschärft. Die Verknüpfung der Registry mit der Feldbestandsliste (Abschnitt 8) ist deshalb keine Kür: Ohne sie ist im Incident nicht bestimmbar, welche Geräte den Fix tatsächlich haben.
+- **Ohne OTA verschiebt sich die Antwort früher zu kompensierenden Maßnahmen.** Wenn jeder Fix einen Werkstatt- oder Servicetechnikereinsatz bedeutet, ist die wirtschaftliche Grenze nach wenigen Kampagnen erreicht. Die in 15.10 beschriebene Verschiebung von Patch zu begründeter Nichtbehebung setzt dann nicht in der Mitte des Lebenszyklus ein, sondern fast sofort.
+- **Die Update-Fähigkeit selbst muss überwacht werden.** Ein Gerät, das seit Monaten keinen Update-Check durchgeführt hat, ist ein eigener Befund, unabhängig von jeder CVE. Diese Kennzahl gehört neben die Schwachstellenkennzahlen.
+- **Der Update-Weg altert mit.** Server-Endpunkte, TLS-Konfigurationen, Zertifikate und Protokollversionen halten keine 25 Jahre. Der Client auf dem Gerät muss mit einem Backend sprechen können, das mehrfach modernisiert wurde; das ist ein Kompatibilitätsversprechen, das beim Entwurf gegeben und dokumentiert werden muss.
+- **Slot-Größe begrenzt die Wartungsdauer.** Die A/B-Aufteilung verdoppelt den Flash-Bedarf und wird zur Produktionseinführung festgelegt. Zusammen mit dem Punkt aus 15.2 folgt daraus: Die zum Serienstart reservierte Slot-Reserve bestimmt, wie lange Fixes überhaupt noch ausrollbar sind.
+
+### 17.5 Konsequenzen für das Referenz-Setup
+
+- **Das Update-Bundle ist ein Release-Artefakt.** Es gehört signiert und unveränderlich in das Registry-Bündel aus Abschnitt 8, zusammen mit der Bundle-Signatur, der verwendeten Schlüsselkennung und der Zielversionsangabe. Ein SBOM ohne das zugehörige Bundle beschreibt einen Stand, der nie ausrollbar war.
+- **Die getrennte Security-Release-Linie aus Abschnitt 12 muss sich im Kanal abbilden.** Getrennte Bundles und getrennte Freigabewege, nicht nur getrennte Git-Zweige. Sonst ist die Trennung gegenüber Zulassungsstelle und Kunde nicht belegbar, und die Freistellung aus 15.6 geht verloren.
+- **Rollout-Telemetrie speist die Feldbestandsliste.** Welche Version läuft auf welchem Gerät, seit wann, mit welchem Ergebnis. Das ist die Datenquelle, die die Registry-Verknüpfung aus Abschnitt 8 überhaupt erst füllt.
+- **Der Update-Weg wird geübt.** Wie die Trockenübung des 24-Stunden-Meldewegs (Abschnitt 10) gehört auch ein vollständiger Durchlauf aus Bundle-Bau, Rollout, Fehlerfall und Rückfall in die jährliche Kadenz. Ein Update-Mechanismus, der in Jahr 8 zum ersten Mal ernsthaft benutzt wird, funktioniert erfahrungsgemäß nicht.
+- **Erweiterung des Registry-Bündels:**
+
+```
+registry/my-product/1.4.2/
+├── ...                       # wie Abschnitt 8
+├── update-bundle.raucb       # bzw. .swu / Mender-Artefakt
+├── update-bundle.sig         # Signatur und Schlüsselkennung
+└── rollout-policy.json       # Zielgruppe, Staffelung, Zustandsbedingungen
+```
+
+### 17.6 Stolperfallen
+
+- **Update-Mechanismus erst nach dem Sicherheitskonzept entworfen.** Anti-Rollback, Schlüsselerneuerung und Slot-Größe sind danach nicht mehr korrigierbar.
+- **Signaturprüfung im Userspace ohne verankerte Kette.** Ohne Secure Boot bis zum prüfenden Code ist die Bundle-Signatur eine Formalie.
+- **Kein Rückfall bei fehlgeschlagenem Start.** Ein Update, das das Gerät unbootbar macht, ist bei Feldgeräten der teuerste denkbare Fehler und in Volumenprodukten nach 15.2 nicht durch Hardwaretausch reparierbar.
+- **Rollout ohne Staffelung.** Ein fehlerhaftes Update, das die gesamte Flotte gleichzeitig erreicht, hat kein Korrektiv mehr. Kanarienvogel-Gruppe und Abbruchkriterium gehören in die Rollout-Policy.
+- **Reaktionszeitzusage ohne Rollout-Anteil.** Zusagen gegenüber Kunden und Prüfern, die nur die Fix-Bereitstellung messen, sind im Incident nicht haltbar.
+- **Bundle nicht archiviert.** Ein Release, dessen Update-Artefakt nicht aufbewahrt wurde, lässt sich später weder erneut ausrollen noch forensisch nachvollziehen.
+
 ## Quellen
 
 - [Yocto Project 6.0 „Wrynose" Release Notes](https://docs.yoctoproject.org/6.0/migration-guides/release-notes-6.0.html)
@@ -565,4 +876,31 @@ Fuzzing der externen Schnittstellen ist bewusst mit aufgeführt: Nach den Erfahr
 - [openembedded-core: `meta/conf/cve-check-map.conf](https://git.openembedded.org/openembedded-core/tree/meta/conf/cve-check-map.conf?h=wrynose)`
 - [Bootlin: Announcing sbom-cve-check](https://bootlin.com/blog/announcing-sbom-cve-check-a-lightweight-cve-analysis-tool-for-your-sbom/)
 
-Siehe auch: [SBOM](../compliance/SBOM.md), [Maintenance](./Maintenance.md), [OSS Qualification](../compliance/OSS_Qualification.md), [Ericsson yocto-security-tools](./Yocto_Security_Tools.md), [Glossary](../Glossary.md)
+Zum Ausblick in Abschnitt 15:
+
+- [Civil Infrastructure Platform: SLTS-Kernel](https://www.cip-project.org/) und [`isar-cip-core`](https://gitlab.com/cip-project/cip-core/isar-cip-core)
+- [Kernel.org: Active kernel releases und Projektionen](https://www.kernel.org/category/releases.html)
+- [Debian ELTS (Freexian)](https://www.freexian.com/lts/extended/)
+- [UN-R156: Software Update and Software Update Management System](https://unece.org/transport/documents/2021/03/standards/un-regulation-no-156-software-update-and-software-update)
+- [FDA: Deciding When to Submit a 510(k) for a Software Change to an Existing Device](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/deciding-when-submit-510k-software-change-existing-device)
+- [NIST SP 800-208: Recommendation for Stateful Hash-Based Signature Schemes](https://csrc.nist.gov/pubs/sp/800/208/final)
+- *Experiences with responsible usage of Open-Source Software*, Hartkopf, Irgang, Komenda, Much, VDA Automotive SYS / SPICE 2023, S. 5 f.
+
+Zu Debian als Alternative (Abschnitt 16):
+
+- [ISAR (Integration System for Automated Root filesystem generation)](https://github.com/ilbers/isar)
+- [ELBE (Embedded Linux Build Environment)](https://elbe-rfs.org/)
+- [debos](https://github.com/go-debos/debos)
+- [Debian Security Tracker](https://security-tracker.debian.org/tracker/)
+- [snapshot.debian.org](https://snapshot.debian.org/)
+- [Debian Reproducible Builds](https://reproducible-builds.org/)
+
+Zu OTA-Updates (Abschnitt 17):
+
+- [RAUC](https://rauc.io/) und [`meta-rauc`](https://github.com/rauc/meta-rauc)
+- [SWUpdate](https://sbabic.github.io/swupdate/) und [`meta-swupdate`](https://github.com/sbabic/meta-swupdate)
+- [Mender](https://docs.mender.io/)
+- [Uptane Standard](https://uptane.org/)
+- [libostree](https://ostreedev.github.io/ostree/)
+
+Siehe auch: [SBOM](../compliance/SBOM.md), [Maintenance](./Maintenance.md), [OSS Qualification](../compliance/OSS_Qualification.md), [Ericsson yocto-security-tools](./Yocto_Security_Tools.md), [Grype](./Grype.md), [VPN, IPsec und WireGuard](./VPN_WireGuard.md), [Glossary](../Glossary.md)
