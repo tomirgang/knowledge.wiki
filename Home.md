@@ -2,8 +2,9 @@
 
 ## Linux
 
-- [CVE Monitoring](./linux/CVE_Monitoring.md)
-- [Maintenance](./linux/Mainteannce.md)
+- [Maintenance](./linux/Maintenance.md)
+- [Referenz-Setup Yocto 6.0 — SBOM, VEX, CVE](./linux/Reference_Yocto.md)
+- [Ericsson yocto-security-tools](./linux/Yocto_Security_Tools.md)
 
 ### Hyprland
 
