@@ -753,7 +753,7 @@ Aus Abschnitt 15 folgt die Frage, ob Yocto für einen Horizont von 15 bis 25 Jah
 | Quellcode-Herausgabe       | `archiver`-Klasse                                                 | `apt source` gegen den Snapshot, Debian liefert Quellpakete mit                                |
 | SBOM                       | `create-spdx`, purl-Qualität ist Handarbeit (Abschnitt 4.3)       | `dpkg`-Datenbank im Image, purl `pkg:deb/debian/...` ist eindeutig und von Scannern verstanden |
 | CVE-Datenlage              | keine Distro-Quelle, Triage vollständig selbst (Abschnitt 5)      | **Debian Security Tracker**: Bewertung je Paket, Suite und CVE, inklusive Backport-Stand       |
-| Supportdauer               | 4 Jahre je LTS-Linie                                              | 5 Jahre stable plus LTS, 10 Jahre mit ELTS, mit CIP-Kernel 10+                                 |
+| Supportdauer               | 4 Jahre je LTS-Linie                                              | 5 Jahre stable plus LTS, 10 Jahre mit ELTS, danach Eigenwartung (16.7)                                 |
 | Personalverfügbarkeit      | Spezialwissen BitBake                                             | verbreitetes Distributionswissen                                                               |
 | Lizenz-Compliance          | über SPDX und `archiver`                                          | Debian-Copyright-Dateien sind maschinenlesbar und geprüft                                      |
 
@@ -763,7 +763,7 @@ Der gesamte Apparat aus den Abschnitten 5 bis 7 dieses Dokuments existiert, weil
 
 Bei einer Debian-Basis leistet den größten Teil davon das Debian-Sicherheitsteam. Der Security Tracker sagt je Paket und je Suite, ob eine CVE offen, gefixt, nicht betroffen oder als „no-dsa" eingestuft ist, und er berücksichtigt Backports. Diese Bewertung ist werkzeugseitig konsumierbar: Der Debian-Provider ist unter anderem in [Grype](./Grype.md) enthalten. Praktisch bedeutet das eine erhebliche Reduktion der Restmenge, die überhaupt in die eigene Triage gelangt.
 
-Der Preis dafür ist Kontrollverlust: Die Bewertung stammt aus einer fremden Quelle mit eigenen Prioritäten, die den konkreten Produktkontext nicht kennt. Ein „no-dsa" der Distribution ist keine produktbezogene Betroffenheitsaussage. VEX und die Konvention aus Abschnitt 5.2 bleiben deshalb nötig, ihre Menge sinkt aber deutlich.
+Der Preis dafür ist Kontrollverlust: Die Bewertung stammt aus einer fremden Quelle mit eigenen Prioritäten, die den konkreten Produktkontext nicht kennt. Ein „no-dsa" der Distribution ist keine produktbezogene Betroffenheitsaussage. VEX und die Konvention aus Abschnitt 5.2 bleiben deshalb nötig, ihre Menge sinkt aber deutlich. Der zweite Preis ist zeitlicher Art: Diese Leistung endet mit dem Supportzeitraum des Debian-Release, siehe 16.7.
 
 ### 16.4 Wo Debian nicht trägt
 
@@ -776,7 +776,7 @@ Der Preis dafür ist Kontrollverlust: Die Bewertung stammt aus einer fremden Que
 ### 16.5 Entscheidungshilfe und Mischformen
 
 - **Yocto**, wenn das Ressourcenbudget eng ist, ein Custom-SoC im Spiel ist, Compile-Zeit-Konfiguration gebraucht wird oder die Qualifikation vollständige Bauhoheit verlangt.
-- **Debian mit ISAR oder ELBE**, wenn die Hardware mainline-nah und ausreichend dimensioniert ist, der Userspace groß ist, der Horizont 15 Jahre übersteigt und die Sicherheitsarbeit der Distribution genutzt werden soll.
+- **Debian mit ISAR oder ELBE**, wenn die Hardware mainline-nah und ausreichend dimensioniert ist, der Userspace groß ist und die Sicherheitsarbeit der Distribution genutzt werden soll. Für einen Horizont jenseits von zehn Jahren ist dabei der Übergang aus 16.7 einzuplanen.
 - **CIP Core**, wenn beides zutrifft: Debian-Userspace mit ELTS und SLTS-Kernel ist die einzige Kombination, die für 25 Jahre eine zugesagte Versorgung beider Hälften vorweisen kann.
 - **Mischform entlang der Zwei-Geschwindigkeiten-Architektur aus 15.3:** Yocto für die eingefrorene, ressourcenkritische Basisplattform, Debian-basierte Container für die netzexponierte, schnell zu aktualisierende Einheit. Damit trägt jede Seite dort, wo sie stark ist, und die Sicherheitsupdates mit der höchsten Frequenz laufen über den Pfad mit der besten Datenlage.
 
@@ -793,6 +793,70 @@ Der Preis dafür ist Kontrollverlust: Die Bewertung stammt aus einer fremden Que
 | 9 bis 12          | Unverändert, die Nachweisführung ist basisunabhängig                                                                                                        |
 
 Die Architekturprinzipien aus Abschnitt 2, insbesondere die Entkopplung von Build und Scan, gelten unverändert. Sie sind der Grund, warum ein Basiswechsel zwischen Yocto und Debian den Nachweisapparat nicht mit umstürzt.
+
+### 16.7 Wartung nach zehn Jahren, ohne Distro-Upgrade
+
+Die Randbedingung aus 15.2 gilt für eine Debian-Basis unverändert: Ein Wechsel von einem Debian-Release auf das nächste ist im Feld genauso ein Basiswechsel wie ein Wechsel der Yocto-LTS-Linie, mit denselben Zulassungs-, Speicher- und Zeitverhaltensfolgen. Damit endet die Versorgung durch die Distribution an einem festen Kalendertag, und zwar ohne Verhandlungsspielraum.
+
+**Die Zeitrechnung beginnt beim Debian-Release, nicht beim Serienstart.** Das ist der am häufigsten unterschätzte Punkt: Debian veröffentlicht etwa alle zwei Jahre ein Stable-Release, und alle Supportfristen hängen an dessen Veröffentlichungsdatum.
+
+| Phase                    | Ab Debian-Release | Träger                        | Umfang                                                                                                     |
+| ------------------------ | ----------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| stable, Security-Team    | Jahr 0 bis 3      | Debian Security Team          | Vollständiges Archiv, alle Release-Architekturen, DSAs                                                     |
+| oldstable, LTS           | Jahr 3 bis 5      | Debian LTS (Freexian-Team)    | Nahezu vollständig, einzelne Pakete abgekündigt, reduzierte Architekturliste                               |
+| oldoldstable, ELTS       | Jahr 5 bis 10     | Freexian, kommerziell         | Nur abonnierte und priorisierte Pakete, weiter reduzierte Architekturliste, eigenes signiertes Repository |
+| danach                   | ab Jahr 10        | niemand                       | Keine Backports, keine Bewertung, kein Repository-Zugang                                                   |
+
+Wird die Basis erst zwei Jahre nach dem Debian-Release für ein Produkt eingefroren, was der Normalfall ist, weil Hardwarebringup und Qualifikation Zeit brauchen, bleiben ab Serienstart nur noch acht Jahre. Bei einem Produktlebenszyklus von 15 bis 25 Jahren ist die durch die Distribution gedeckte Strecke also die kürzere Hälfte, im ungünstigen Fall ein Drittel. Die Fünf-Jahres-Frist des CRA deckt eine Debian-Basis dagegen aus dem Stand, ohne dass ELTS überhaupt gebraucht wird.
+
+**Was am ELTS-Ende tatsächlich wegfällt.** Nicht nur die Patches:
+
+- **Backports.** Niemand portiert Fixes mehr auf die eingefrorenen Paketversionen. Ab hier ist jeder Fix Eigenleistung oder er unterbleibt.
+- **Die Bewertung im Security Tracker.** Der Tracker bleibt online, aber die Suite wird nicht mehr gepflegt. Neue CVEs bekommen für diese Suite keinen Status mehr. Damit fällt genau die Leistung weg, die nach 16.3 der Hauptgrund für die Debian-Basis war.
+- **Der Repository-Zugang.** Das ELTS-Archiv ist abonnementgebunden. Läuft der Vertrag aus, ist auch der Bezug der bereits erschienenen ELTS-Pakete nicht mehr gesichert. Wer nicht gespiegelt hat, verliert rückwirkend Material, das er zur Rekonstruktion eines ausgelieferten Stands braucht.
+- **Bereits vorher: Vollständigkeit.** ELTS deckt nicht das gesamte Archiv und nicht alle Architekturen ab. Welche Pakete gepflegt werden, richtet sich nach der Abonnentenlage. Ein Paket, das nur im eigenen Produkt eine Rolle spielt, kann schon in Jahr 6 aus der Versorgung fallen, ohne dass sich am Vertrag etwas ändert. Die Abdeckungsliste ist deshalb jährlich gegen die eigene Paketliste zu prüfen, nicht erst am Ende.
+
+**Der Bruch ist ein Fähigkeitsbruch, kein Datenbruch.** Bis Jahr 10 kauft das Produktteam zwei Dinge zugleich ein: die Betroffenheitsbewertung und den Fix. Beides muss ab Jahr 10 selbst erbracht werden, und zwar von einer Mannschaft, die genau darin zehn Jahre lang keine Übung hatte. Erschwerend kommt hinzu, dass der Ausgangsstand schlechter ist als bei einer Yocto-Basis: Ein Debian-Quellpaket trägt bereits eine eigene Patch-Serie unter `debian/patches`, also ein von Debian gepflegtes Delta zu Upstream. Nach dem ELTS-Ende erbt das Produktteam dieses Delta ohne das Team, das es gepflegt hat. Ein Upstream-Fix ist deshalb nicht auf den Upstream-Baum anzuwenden, sondern auf den Debian-Stand mit dessen Patch-Serie, und der ist inzwischen zehn Jahre alt. Das ist derselbe Mechanismus wie in 15.4, nur mit fremdem statt eigenem Delta.
+
+**Was an die Stelle tritt: eine eigene Paketwartung.** Die Werkzeugkette ist vorhanden und Standard, sie muss nur betrieben werden.
+
+| Schritt                | Werkzeug                                     | Anmerkung                                                                                                                                    |
+| ---------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quellpaket beschaffen  | `apt source` gegen den eigenen Snapshot-Spiegel | Setzt voraus, dass Quellpakete mitgespiegelt wurden, siehe 16.6                                                                              |
+| Fix einpflegen         | `quilt` in `debian/patches`, `dch --local`   | Minimaler Patch, kein Versionssprung, gleiche Begründung wie in 15.4                                                                          |
+| Bauen                  | `sbuild` im archivierten Build-Chroot        | Der Chroot ist Teil des Release-Bündels, nicht neu erzeugbar, weil die Ursprungssuite nicht mehr online ist                                   |
+| Verteilen              | `reprepro` oder `aptly`, eigener Signaturschlüssel | Bei ISAR und ELBE ist das ein Build-Zeit-Repository, kein Gerätezugang. Der Schlüssel unterliegt der Wechselfähigkeit aus 15.8              |
+| Versionieren           | lokales Suffix, etwa `1.1.1n-0+deb11u5+prod1` | Muss oberhalb der letzten Distro-Version und unterhalb einer möglichen späteren liegen, sonst kippt ein Upgrade den Fix zurück               |
+
+Das entspricht funktional dem `CVE_STATUS`-Wert `backported-patch` aus Abschnitt 5.2. Der Triage-Korpus wird damit basisunabhängig geführt: Er verweist auf Paketname, Distro-Version und lokale Revision, nicht auf ein Yocto-Rezept.
+
+**Bewertungslage nach dem Tracker-Ende.** Der Scanner-Aufbau aus 16.6 verliert an dieser Stelle seine Grundlage und muss umgestellt werden:
+
+- Der Debian-Provider in [Grype](./Grype.md) liefert für eine EOL-Suite keine „fixed in"-Angaben mehr. Das Ergebnis kippt nicht auf „nichts gefunden", sondern auf „alles offen", weil jede CVE ohne Fix-Version als zutreffend gilt. Die Restmenge springt in dem Moment, in dem die Suite ausläuft, sprunghaft nach oben, ohne dass sich am Produkt etwas geändert hat.
+- Die Bewertung wechselt damit auf denselben Modus wie bei Yocto: NVD, CVE-Liste und Upstream-Advisory je Paket, Versionsvergleich selbst gemacht, Ergebnis in VEX. Der Apparat aus den Abschnitten 5 bis 7 wird also nicht ersetzt, sondern nur zehn Jahre lang wenig benutzt. Er muss in dieser Zeit betriebsbereit gehalten werden.
+- **purl-Falle bei Eigenbauten.** Ein selbst gebautes Paket, das im SBOM weiterhin als `pkg:deb/debian/openssl@1.1.1n-0+deb11u5` erscheint, wird vom Scanner als der unpatchte Distro-Stand bewertet. Der Vorteil der eindeutigen Debian-purls aus 16.2 kehrt sich hier um. Eigenbauten brauchen deshalb entweder eine eigene Distro-Kennung im purl oder einen VEX-Eintrag, der den lokalen Fix ausweist. Diese Entscheidung ist vor dem ersten Eigenbau zu treffen, weil sie die Registry-Historie betrifft.
+
+**Fremdversorgung als Alternative zur Eigenleistung.** Die Frage ab Jahr 10 lautet nicht „selbst oder Distribution", sondern „selbst oder ein anderer Vertrag":
+
+| Option                                        | Deckung                                     | Einordnung                                                                                                                                                                                    |
+| --------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **CIP SLTS-Kernel plus CIP Core**             | Kernel 10+ Jahre, Paketmenge begrenzt       | Löst die Kernel-Hälfte über den ELTS-Zeitraum hinaus, aber CIP pflegt nur eine definierte Kernpaketmenge, nicht das Debian-Archiv. Der Userspace-Rest bleibt offen                            |
+| **Kommerzieller Vertrag über ELTS hinaus**    | vertraglich                                 | Vor der Basiswahl klären, nicht in Jahr 9. Ein Anbieter, der eine Verlängerung anbietet, tut das für seine Paketliste, nicht für die eigene                                                    |
+| **Ubuntu Pro als Alternativbasis**            | 10 bis 12 Jahre je LTS                      | Anderer Anbieter, gleiche Struktur des Problems. Verschiebt den Kalendertag, beseitigt ihn nicht                                                                                              |
+| **Eigene Paketwartung**                       | beliebig                                    | Nur tragfähig, wenn die installierte Paketmenge klein ist. Das macht die Image-Minimierung aus 15.3 auch für eine Debian-Basis zur Wartungsanforderung, obwohl der Hauptgrund dafür wegfällt |
+| **Kompensierende Maßnahmen**                  | unbegrenzt                                  | Abschalten, Sperren, Segmentieren nach 15.2, mit dokumentierter Risikoakzeptanz. In der Auslaufphase der Regelfall, nicht die Ausnahme                                                        |
+
+**Die Kalender laufen nicht synchron.** Ein Aufbau aus Debian-Userspace und CIP-SLTS-Kernel hat zwei unabhängige Enddaten: das ELTS-Ende des Debian-Release und das SLTS-Ende der Kernel-Reihe. Beide sind bei der Basiswahl gegen den geplanten Produktlebenszyklus zu prüfen, jeweils einzeln. Ein Aufbau, dessen Kernel bis Jahr 14 und dessen Userspace bis Jahr 10 versorgt ist, hat sein Wartungsende in Jahr 10.
+
+**Übergang planen, statt ihn zu erleben.** Der Umstieg auf Eigenwartung ist ein Projekt mit Vorlauf, kein Ereignis. Ab etwa zwei Jahren vor dem ELTS-Ende:
+
+- Vollständigen Spiegel ziehen: Binär- und Quellpakete des eingefrorenen Stands, alle bezogenen ELTS-Pakete, `Release`- und `Packages`-Dateien mit Signaturen, sowie das Build-Chroot als Container-Image. Nach dem Vertragsende ist nichts davon nachträglich beschaffbar.
+- Einen echten Backport als Trockenübung durchführen und die dabei entstehende Kette in die CI aufnehmen. Ein Verfahren, das erst unter Zeitdruck bei einer `Act`-CVE das erste Mal läuft, funktioniert nicht.
+- Die installierte Paketliste einfrieren und gegen die ELTS-Abdeckungsliste stellen. Pakete ohne Abdeckung sind bereits jetzt Eigenleistung und gehören vorgezogen behandelt.
+- Die Kennzahl „Anzahl selbst gewarteter Pakete" ins Reporting nach 9.1 aufnehmen, analog zum Patch-Bestand je Rezept aus 15.4. Sie ist der Frühindikator dafür, wie teuer die Zeit nach Jahr 10 wird.
+- Die Umstellung der Scanner-Konfiguration und der SBOM-purls vorbereiten und einmal gegen einen Testbestand durchspielen.
+
+**Konsequenz für die Basiswahl.** Der Vorteil aus 16.3 ist zeitlich begrenzt und endet abrupt. Für einen Horizont bis fünf Jahre, also den CRA-Fall, ist er ungeschmälert und Debian die günstigere Basis. Für 15 bis 25 Jahre gilt: Debian verlagert den Aufwand, es beseitigt ihn nicht. Zehn Jahre sind billig, die verbleibenden 5 bis 15 Jahre sind teurer als bei Yocto, weil zusätzlich zur ohnehin fälligen Eigenwartung ein fremdes Patch-Delta und ein Werkzeugwechsel mitten im Lebenszyklus dazukommen. Yocto hat diesen Bruch nicht, dort ist Eigenwartung von Jahr 0 an der Betriebsmodus, und der `CVE_STATUS`-Korpus wächst über die gesamte Laufzeit ohne Regimewechsel. Wer Debian für den langen Horizont wählt, sollte das deshalb wegen ISAR, Personalverfügbarkeit oder Userspace-Umfang tun, nicht wegen der Supportdauer, und den Übergang in Jahr 10 von Anfang an im Wartungsplan und in der Kalkulation führen.
 
 ## 17. Over-the-Air-Updates und ihre Bedeutung für die Security Maintenance
 
@@ -894,6 +958,9 @@ Zu Debian als Alternative (Abschnitt 16):
 - [Debian Security Tracker](https://security-tracker.debian.org/tracker/)
 - [snapshot.debian.org](https://snapshot.debian.org/)
 - [Debian Reproducible Builds](https://reproducible-builds.org/)
+- [Debian LTS](https://wiki.debian.org/LTS) und [Debian Extended LTS](https://wiki.debian.org/LTS/Extended)
+- [Freexian ELTS: Repository und Paketabdeckung](https://deb.freexian.com/extended-lts/)
+- [Debian New Maintainers' Guide](https://www.debian.org/doc/manuals/maint-guide/) und [Debian Developer's Reference](https://www.debian.org/doc/manuals/developers-reference/) zu `quilt`, `dch` und `sbuild`
 
 Zu OTA-Updates (Abschnitt 17):
 
