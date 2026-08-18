@@ -22,6 +22,7 @@
 
 - [RADIUS](./network/RADIUS.md)
 - [Zero Trust und die NCP-Lösung](./network/Zero_Trust_NCP.md)
+- [Zero Trust](./network/Zero_Trust.md)
 
 ## Buses and Protocols
 

@@ -129,6 +129,29 @@ Siehe auch: [Homologation](#homologation), [Referenz-Setup Yocto](./linux/Refere
 
 ## S
 
+### SASE
+
+**Secure Access Service Edge** (Begriff von Gartner, August 2019) bezeichnet die Zusammenführung von WAN- und Sicherheitsfunktionen zu einem einzigen, aus der Cloud erbrachten Dienst. Durchgesetzt wird nicht mehr im eigenen Rechenzentrum, sondern in den *Points of Presence* (PoP) des Anbieters nahe am Nutzer oder Standort; die Richtlinie hängt an der Identität, nicht am Netzanschluss.
+
+- **Bestandteile:** netzseitig SD-WAN, Routing, WAN-Optimierung und QoS; sicherheitsseitig [SSE](#sse) mit SWG, CASB, [ZTNA](#zero-trust--ztna), FWaaS und DLP. Kurzformel: SASE = SSE + Netzwerkschicht.
+- **Was ein Plattformvertrag ist:** kein Kauf einzelner Appliances, sondern ein Abonnement auf die Plattform eines Anbieters, in der Regel pro Nutzer und Jahr, mit modulweiser Freischaltung der Funktionen. Der Anbieter betreibt die Kontrollebene, die PoPs und die Regelverteilung; der Kunde konfiguriert Richtlinien. Laufzeiten von drei Jahren mit Mindestnutzerzahlen sind der Normalfall. Genau dieses Vertragsmodell ist der Grund, warum [ZTNA](#zero-trust--ztna) kaum noch einzeln beschafft wird: es kommt als Modul einer ohnehin gekauften Plattform mit.
+- **Was der Vertrag mit einschließt:** den Datenpfad. Der Verkehr wird beim Anbieter terminiert und bei aktiver TLS-Inspektion auch entschlüsselt. Das macht Auftragsverarbeitung, PoP-Standorte, Protokollierungsumfang und Aufbewahrungsfristen zu Vertragsgegenständen und nicht zu Betriebsdetails; die Mitbestimmung ist wegen der Nutzungsprotokolle regelmäßig berührt.
+- **Grenzen:** Bindung an einen Anbieter, weil Richtlinienmodell, Agent und Identitätsanbindung nicht portierbar sind; Verfügbarkeit der Plattform wird zum Single Point of Failure für den gesamten Anwendungszugriff; Abrechnung pro Nutzer passt nicht auf Maschinen und Anlagen.
+- **Relevanz für Embedded und OT:** Für Geräte ohne Nutzer und ohne Anbieter-Agent gibt es meist keine tragfähige Lizenz- und Anbindungsform. Diese Verkehre bleiben beim L3-Tunnel ([IPsec](#ipsec), [WireGuard](#wireguard)) mit eigener Durchsetzung am Gateway, während der Nutzerzugriff über die Plattform läuft.
+
+Siehe auch: [Zero Trust](./network/Zero_Trust.md), [Zero Trust und die NCP-Lösung](./network/Zero_Trust_NCP.md), [SSE](#sse), [Zero Trust / ZTNA](#zero-trust--ztna)
+
+### SSE
+
+**Security Service Edge** (Gartner, 2021) ist der Sicherheitsteil von [SASE](#sase) ohne dessen Netzwerkfunktionen. Der Begriff wurde nachgereicht, weil die meisten Beschaffungen Sicherheits- und WAN-Verträge nicht gemeinsam vergeben.
+
+- **Kernfunktionen:** Secure Web Gateway (SWG) für den Internetverkehr, Cloud Access Security Broker (CASB) für SaaS-Nutzung und [ZTNA](#zero-trust--ztna) für den Zugriff auf interne Anwendungen. Reifere Plattformen ergänzen DLP, Remote Browser Isolation, FWaaS und Verhaltensanalyse.
+- **Abgrenzung zu SASE:** SD-WAN, Transport und Standortanbindung bleiben beim bestehenden Netzanbieter. Das ist der übliche Einstieg, weil ein laufender WAN-Vertrag nicht vorzeitig abgelöst werden muss.
+- **Vertraglich** gilt dasselbe wie bei SASE: Abonnement pro Nutzer, modulweise Freischaltung, Datenpfad und Protokollierung beim Anbieter. Ein späterer Ausbau zu SASE ist beim selben Anbieter ein Modulzukauf, bei einem Wechsel dagegen eine Neuimplementierung.
+- **Einordnung:** SSE ist eine Produktkategorie der Analystenwelt, keine Architektur. Sie liefert Durchsetzungspunkte, aber nicht das Modell nach [SP 800-207](#zero-trust--ztna); Identitätsverwaltung, Gerätezustandsbewertung und kontinuierliche Auswertung sind weiterhin selbst zu stellen.
+
+Siehe auch: [Zero Trust](./network/Zero_Trust.md), [SASE](#sase), [Zero Trust / ZTNA](#zero-trust--ztna)
+
 ### SSVC
 
 **[Stakeholder-Specific Vulnerability Categorization](https://www.cisa.gov/stakeholder-specific-vulnerability-categorization-ssvc)** (CERT/CC und CISA) ersetzt den numerischen Score durch einen **Entscheidungsbaum**, der zu einer Handlungsempfehlung statt zu einer Zahl führt. SSVC ist damit kein Bewertungs-, sondern ein Priorisierungsverfahren.
@@ -196,4 +219,4 @@ Siehe auch: [VPN, IPsec und WireGuard](./linux/VPN_WireGuard.md), [IPsec](#ipsec
 - **Abgrenzung zum VPN:** Ein VPN gewährt Netzzugang für die Dauer der Tunnelsitzung, ZTNA Zugriff auf eine benannte Anwendung mit Neubewertung je Anfrage. **Verdrängt** wird damit das Remote-Access-VPN als pauschaler Netzzugang. **Nicht ersetzt** werden Transportschutz und Site-to-Site: Zwei Standorte, Maschinennetze und Geräte ohne Identitätsmodell brauchen weiterhin einen L3-Tunnel.
 - **Für Embedded und OT** ist die realistische Zielarchitektur kombiniert: L3-Tunnel als Transport, Geräteidentität aus der PKI als Authentisierungsgrundlage, feingranulare Autorisierung am Gateway statt am Netzrand, Mikrosegmentierung statt eines flachen Anlagennetzes hinter dem Tunnelendpunkt.
 
-Siehe auch: [VPN, IPsec und WireGuard](./linux/VPN_WireGuard.md), [IPsec](#ipsec), [Wartungsklippe](#wartungsklippe)
+Siehe auch: [Zero Trust](./network/Zero_Trust.md), [VPN, IPsec und WireGuard](./linux/VPN_WireGuard.md), [IPsec](#ipsec), [SASE](#sase), [SSE](#sse), [Wartungsklippe](#wartungsklippe)
