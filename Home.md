@@ -18,6 +18,11 @@
 
 ## RealTime OS
 
+## Network
+
+- [RADIUS](./network/RADIUS.md)
+- [Zero Trust und die NCP-Lösung](./network/Zero_Trust_NCP.md)
+
 ## Buses and Protocols
 
 - [Buses](./protocolls/Buses.md)
