@@ -596,7 +596,7 @@ Fuzzing der externen Schnittstellen ist bewusst mit aufgeführt: Nach den Erfahr
 
 ## 13. Bekannte Stolperfallen
 
-Die folgenden Punkte betreffen das Referenz-Setup selbst. Die Stolperfallen des Auslieferungskanals stehen in 17.6, die einer Debian-Basis in 16.4 und 16.7, und die des langen Horizonts sind über 15.2 bis 15.9 verteilt und in 15.11 zusammengefasst.
+Die folgenden Punkte betreffen das Referenz-Setup selbst. Die Stolperfallen des Auslieferungskanals stehen in 17.6, die einer Debian-Basis in 16.4, 16.7 und 16.8, und die des langen Horizonts sind über 15.2 bis 15.9 verteilt und in 15.11 zusammengefasst.
 
 - **Release-Build mit Netzwerkzugriff.** `cve-check` im Release-Build zieht die NVD-Datenbank und macht den Build nicht reproduzierbar. Trennen.
 - **VEX ohne Begründung.** `CVE_STATUS[...] = "ignored: siehe Ticket"` ohne Reason und Sachargument fällt im Audit durch und ist schlimmer als kein Eintrag.
@@ -908,6 +908,8 @@ Wird die Basis erst zwei Jahre nach dem Debian-Release für ein Produkt eingefro
 | Verteilen              | `reprepro` oder `aptly`, eigener Signaturschlüssel | Bei ISAR und ELBE ist das ein Build-Zeit-Repository, kein Gerätezugang. Der Schlüssel unterliegt der Wechselfähigkeit aus 15.8              |
 | Versionieren           | lokales Suffix, etwa `1.1.1n-0+deb11u5+prod1` | Muss oberhalb der letzten Distro-Version und unterhalb einer möglichen späteren liegen, sonst kippt ein Upgrade den Fix zurück               |
 
+Der konkrete Aufbau dieser Kette, einschließlich Archiv, Build-Umgebung und CI, steht in 16.8.
+
 Das entspricht funktional dem `CVE_STATUS`-Wert `backported-patch` aus Abschnitt 5.2. Der Triage-Korpus wird damit basisunabhängig geführt: Er verweist auf Paketname, Distro-Version und lokale Revision, nicht auf ein Yocto-Rezept.
 
 **Bewertungslage nach dem Tracker-Ende.** Der Scanner-Aufbau aus 16.6 verliert an dieser Stelle seine Grundlage und muss umgestellt werden:
@@ -931,12 +933,144 @@ Das entspricht funktional dem `CVE_STATUS`-Wert `backported-patch` aus Abschnitt
 **Übergang planen, statt ihn zu erleben.** Der Umstieg auf Eigenwartung ist ein Projekt mit Vorlauf, kein Ereignis. Ab etwa zwei Jahren vor dem ELTS-Ende:
 
 - Vollständigen Spiegel ziehen: Binär- und Quellpakete des eingefrorenen Stands, alle bezogenen ELTS-Pakete, `Release`- und `Packages`-Dateien mit Signaturen, sowie das Build-Chroot als Container-Image. Nach dem Vertragsende ist nichts davon nachträglich beschaffbar.
-- Einen echten Backport als Trockenübung durchführen und die dabei entstehende Kette in die CI aufnehmen. Ein Verfahren, das erst unter Zeitdruck bei einer `Act`-CVE das erste Mal läuft, funktioniert nicht.
+- Einen echten Backport als Trockenübung durchführen und die dabei entstehende Kette in die CI aufnehmen (16.8). Ein Verfahren, das erst unter Zeitdruck bei einer `Act`-CVE das erste Mal läuft, funktioniert nicht.
 - Die installierte Paketliste einfrieren und gegen die ELTS-Abdeckungsliste stellen. Pakete ohne Abdeckung sind bereits jetzt Eigenleistung und gehören vorgezogen behandelt.
 - Die Kennzahl „Anzahl selbst gewarteter Pakete" ins Reporting nach 9.1 aufnehmen, analog zum Patch-Bestand je Rezept aus 15.4. Sie ist der Frühindikator dafür, wie teuer die Zeit nach Jahr 10 wird.
 - Die Umstellung der Scanner-Konfiguration und der SBOM-purls vorbereiten und einmal gegen einen Testbestand durchspielen.
 
 **Konsequenz für die Basiswahl.** Der Vorteil aus 16.3 ist zeitlich begrenzt und endet abrupt. Für einen Horizont bis fünf Jahre, also den CRA-Fall, ist er ungeschmälert und Debian die günstigere Basis. Für 15 bis 25 Jahre gilt: Debian verlagert den Aufwand, es beseitigt ihn nicht. Zehn Jahre sind billig, die verbleibenden 5 bis 15 Jahre sind teurer als bei Yocto, weil zusätzlich zur ohnehin fälligen Eigenwartung ein fremdes Patch-Delta und ein Werkzeugwechsel mitten im Lebenszyklus dazukommen. Yocto hat diesen Bruch nicht, dort ist Eigenwartung von Jahr 0 an der Betriebsmodus, und der `CVE_STATUS`-Korpus wächst über die gesamte Laufzeit ohne Regimewechsel. Wer Debian für den langen Horizont wählt, sollte das deshalb wegen ISAR, Personalverfügbarkeit oder Userspace-Umfang tun, nicht wegen der Supportdauer, und den Übergang in Jahr 10 von Anfang an im Wartungsplan und in der Kalkulation führen.
+
+### 16.8 Eigene Paketwartung: konkreter Aufbau und CI-Kette
+
+16.7 nennt die Schritte, dieser Abschnitt den Aufbau dahinter. Der wichtigste Punkt vorweg: **Das Setup entsteht bei der Basisfestlegung, nicht in Jahr 10.** Spiegel, Build-Chroots und Paket-Historie sind nachträglich nicht beschaffbar, und die Kette muss lange vor dem Stichtag mindestens einmal echt gelaufen sein.
+
+**Was vor dem Stichtag stehen muss.**
+
+| Baustein                       | Umsetzung                                                                                                                       | Was ohne ihn ausfällt                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Archiv statt Spiegel           | `debmirror` oder `aptly mirror` gegen `snapshot.debian.org` mit festem Zeitstempel, zwingend mit Quellpaketen (`--source` bzw. `-with-sources`), dazu die bezogenen ELTS-Suiten | Ohne Quellpakete ist `apt source` in Jahr 10 wirkungslos und damit die gesamte Kette                                        |
+| Keyrings und Signaturen        | `Release`/`InRelease` samt `debian-archive-keyring` und `freexian-archive-keyring` mitarchivieren                                | Das Archiv ist vorhanden, aber nicht mehr verifizierbar, und damit als Nachweis wertlos                                     |
+| Neusignierung des Spiegels     | Spiegel mit dem eigenen Schlüssel neu signieren und als eigenes Repository führen                                                | `Valid-Until` in den `Release`-Dateien läuft ab, `apt` verweigert den Spiegel nach Monaten. `Acquire::Check-Valid-Until "false"` ist Notbehelf, nicht Lösung |
+| `.buildinfo` der Distro-Pakete | mitspiegeln                                                                                                                     | Ein Distro-Build ist nicht mehr nachvollziehbar (`debrebuild`), der eigene Backport steht damit ohne Vergleichsstand da     |
+| Build-Chroots                  | `mmdebstrap` gegen den Spiegel, Ergebnis als Tarball oder OCI-Image mit Prüfsumme im Release-Bündel nach Abschnitt 8            | Nach dem Suite-Ende nicht neu erzeugbar, weil der Bootstrap eine lebende Quelle braucht                                     |
+| Git-Repository je Paket        | `gbp import-dsc` beim Einfrieren, Branches `upstream`, `debian/<suite>`, `prod/<suite>`, Tags je Distro-Version                  | Ohne mitgeführte Historie erbt das Produktteam in Jahr 10 einen Tarball ohne Vorgeschichte, siehe das Delta-Problem in 16.7 |
+| Eigenes Repository             | `reprepro` oder `aptly`, eigener Signaturschlüssel, Keyring-Paket im Image                                                       | Der Auslieferungsweg fehlt, der Schlüsselwechsel nach 15.8 ist nicht vorbereitet                                            |
+| Tracker-Historie               | Klon von `security-tracker` (`data/CVE/list`), mitlaufend bis zum Suite-Ende                                                     | Der Bewertungs-Ausgangsstand je Paket ist nicht mehr rekonstruierbar                                                        |
+
+**Zuschnitt des Spiegels.** Ein vollständiges Debian-Release `main` mit zwei Architekturen und Quellpaketen liegt im TB-Bereich. Auf die eigene Paketliste beschnitten, über `debmirror --include` oder eine `aptly`-Filterregel, landet man typischerweise bei einigen zehn GB. Der Zuschnitt muss die Build-Abhängigkeiten transitiv einschließen, sonst ist genau das Paket nicht baubar, das gebraucht wird. Das ist der häufigste Fehler beim Anlegen des Archivs und fällt erst Jahre später auf.
+
+**Zielarchitektur.** Zwei Wege, die beide getestet sein müssen, bevor sie gebraucht werden: Cross-Build über `sbuild --host=arm64`, der für die meisten Pakete schnell durchläuft, und nativer Build unter `qemu-user-static` mit `binfmt_misc` für die Pakete, deren Build oder Testsuite cross scheitert. Welche Pakete in welche Kategorie fallen, ist paketweise festzustellen und zu dokumentieren, nicht im Ereignisfall herauszufinden.
+
+**Der Wartungsvorgang je CVE.**
+
+```bash
+gbp clone <intern>/openssl && git checkout prod/bullseye
+quilt new CVE-2031-XXXX.patch
+quilt add crypto/foo.c && <Fix anwenden> && quilt refresh
+dch --local +prod "CVE-2031-XXXX: Backport von upstream <commit>"
+sbuild --chroot-mode=unshare --host=arm64 -d bullseye ../*.dsc
+dpkg --compare-versions <neu> gt <letzte-distro-version> && echo ok
+```
+
+- `quilt` statt direkter Quelländerung, weil ein `3.0 (quilt)`-Quellpaket den Fix sonst nicht als separierbares Delta führt. Der Patch muss einzeln vorzeigbar und einzeln zurücknehmbar bleiben.
+- Patch-Header nach DEP-3 (`Origin`, `Bug`, `Applied-Upstream`). Das ist die Stelle, an der die Herkunft eines Fixes geprüft wird, und sie ersetzt bei einer Debian-Basis den Kommentarblock am `SRC_URI`-Patch.
+- Versionsschema `1.1.1n-0+deb11u5+prod1` nach 16.7, geprüft mit `dpkg --compare-versions`, nicht angenommen.
+- Gebaut wird im archivierten Chroot, nicht in einem frisch gebootstrappten.
+
+**CI-Infrastruktur: die minimale Aufstellung.** Vier Bausteine genügen. Als Forge ist GitLab CE gesetzt, weil das Setup nach 4.1 ohnehin `gitlab-ci` als Werkzeug in der SPDX-Traceability führt; mit Forgejo Actions ist der Aufbau identisch bei anderer YAML-Syntax.
+
+| Baustein          | Umsetzung                                              | Anmerkung                                                                            |
+| ----------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Git-Forge mit CI  | GitLab CE self-hosted oder Forgejo                     | Ein Repository je selbst gewartetem Paket, plus eines für die Repository-Konfiguration |
+| Ein Runner        | Docker- oder Podman-Executor auf einem x86-Host        | Baut beide Zielarchitekturen, cross oder unter qemu                                  |
+| Ein Repo-Host     | Kleine VM mit `reprepro` und nginx                     | Trägt den Signaturschlüssel und den Archivspiegel                                    |
+| Transportweg      | `dput` über SSH in ein Incoming-Verzeichnis            | Debian-Standardweg, keine zusätzliche Software nötig                                 |
+
+**Die entscheidende Aufteilung: Der Signaturschlüssel liegt auf dem Repo-Host, nie im CI.** Der Job baut und lädt hoch, signiert wird beim Einsortieren. Ein Archivschlüssel in CI-Variablen ist über einen Produktlebenszyklus nicht haltbar, weil ihn jeder Runner und jede Pipeline-Änderung exponiert. Praktisch führt das zu zwei Schlüsseln mit zwei Vertrauensstufen: ein Build-Schlüssel im CI, der zum Einreichen berechtigt, und der Produktschlüssel auf dem Repo-Host, der zum Veröffentlichen berechtigt. Kompromittierung des ersten erlaubt keinen Zugriff auf Geräte im Feld.
+
+**Repo-Host.** `reprepro` mit Incoming-Verzeichnis, ausgelöst über eine systemd-Path-Unit auf `/srv/incoming`:
+
+```
+# conf/distributions
+Codename: bullseye-prod
+Architectures: amd64 arm64 source
+Components: main
+SignWith: <Key-ID des Produktschlüssels>
+
+# conf/incoming
+Name: incoming
+IncomingDir: /srv/incoming
+TempDir: /srv/tmp
+Allow: bullseye-prod
+```
+
+```bash
+reprepro -b /srv/repo processincoming incoming
+```
+
+`processincoming` prüft die Signatur der `.changes`-Datei vor dem Einsortieren. Der annehmende SSH-Nutzer wird über eine `command=`-Zeile in `authorized_keys` auf das Incoming-Verzeichnis beschränkt. `aptly` statt `reprepro` erst dann, wenn mehrere Versionen je Suite parallel vorgehalten oder Repository-Snapshots je Auslieferungsstand geführt werden sollen; für den reinen Wartungsbetrieb hat `reprepro` weniger bewegliche Teile.
+
+**Runner.** `sbuild --chroot-mode=unshare` braucht weder Root noch einen `schroot`-Dienst, aber User-Namespaces im Container: bei Podman `--security-opt seccomp=unconfined`, bei Docker-Executor `privileged = true` in der Runner-Konfiguration. Das ist der Punkt, an dem der Aufbau erfahrungsgemäß zuerst hängenbleibt. Das Chroot kommt als Artefakt vom Repo-Host, nicht aus einem Bootstrap im Job.
+
+**Pipeline.** Vier Stufen je Paket-Repository:
+
+```yaml
+stages: [source, build, check, publish]
+
+variables:
+  SUITE: bullseye
+  CHROOT_URL: https://repo.intern/chroots/${SUITE}-arm64.tar.zst
+
+.setup: &setup
+  image: repo.intern/ci/deb-builder:2031-01
+  before_script:
+    - curl -sSf "$CHROOT_URL" -o /var/lib/sbuild/chroot.tar.zst
+
+source:
+  <<: *setup
+  stage: source
+  script: [gbp buildpackage -S -us -uc]
+  artifacts: { paths: ["../*.dsc", "../*.tar.*"] }
+
+build:arm64:
+  <<: *setup
+  stage: build
+  script: [sbuild --chroot-mode=unshare --host=arm64 -d $SUITE ../*.dsc]
+  artifacts: { paths: ["*.deb", "*.buildinfo", "*.changes"] }
+
+check:
+  stage: check
+  script:
+    - lintian --fail-on error,warning *.changes
+    - ./ci/check-version.sh
+    - autopkgtest *.changes -- null || test $? -eq 8
+
+publish:
+  stage: publish
+  rules: [{ if: '$CI_COMMIT_TAG =~ /^prod\// }]
+  script:
+    - debsign -k$BUILD_KEY_ID *.changes
+    - dput prod-incoming *.changes
+```
+
+Vier Details entscheiden über den Nutzen dieser Pipeline:
+
+- **Versions-Gate.** `check-version.sh` prüft mit `dpkg --compare-versions`, dass die neue Version oberhalb der letzten Distro-Version und unterhalb einer plausiblen künftigen liegt. Ohne dieses Gate kippt ein Upgrade den Fix zurück, und zwar unbemerkt, weil `apt` das für regulären Downgrade-Schutz hält.
+- **Veröffentlichung nur auf Tag.** Ein Push auf einen Branch baut, veröffentlicht aber nicht. Damit ist die getrennte Security-Release-Linie aus 15.6 technisch erzwungen statt nur vereinbart.
+- **`.buildinfo` als Artefakt, nicht als Nebenprodukt.** Es geht mit in das Bündel nach Abschnitt 8. Ohne `.buildinfo` ist ein Build in Jahr 12 nicht nachvollziehbar, auch wenn das Chroot noch existiert.
+- **`autopkgtest` mitlaufen lassen, sobald das Paket Tests mitbringt.** Bei einem Backport in ein zehn Jahre altes Paket ist die vorhandene Testsuite das einzige verfügbare Regressionsnetz und kostet in der Pipeline fast nichts.
+
+**Die CI ist selbst ein Wartungsobjekt.** Nach 15.1 hält ein CI-System 5 bis 8 Jahre, der Produkthorizont beträgt ein Vielfaches davon. Daraus folgt eine Bauregel, die den Aufbau von Anfang an prägen muss: **Die Bauvorschrift gehört in ein Shell-Skript im Repository, das die CI nur aufruft**, nicht in Pipeline-Logik der jeweiligen Plattform. Ein `./ci/build.sh arm64`, das auch auf einem Entwicklerrechner läuft, überlebt den Wechsel des CI-Systems; eine über hunderte Zeilen YAML verteilte Pipeline nicht. Ebenso wird das Builder-Image versioniert und archiviert (`deb-builder:2031-01`), nie als `latest` referenziert. Es enthält `sbuild`, `git-buildpackage`, `quilt`, `devscripts`, `lintian`, `dput-ng` und `qemu-user-static` und ist damit selbst ein Stück eingefrorener Build-Umgebung, das unter 15.8 fällt.
+
+**Was unter ISAR bereits vorhanden ist.** ISAR baut eigene Pakete ohnehin mit `sbuild` und legt sie in ein lokal erzeugtes Repository (`isar-apt`) ab, das der Image-Build als apt-Quelle einbindet. Der Übergang in Jahr 10 ist dort kein Werkzeugwechsel, sondern eine Umkategorisierung: Ein Paket wandert von „wird aus dem Debian-Archiv bezogen" nach „hat ein Rezept im eigenen Layer, `SRC_URI` zeigt auf das archivierte Quellpaket". Das spricht dafür, schon vor dem Stichtag zwei oder drei unkritische Pakete auf diesen Weg zu ziehen, damit die Mechanik im Layer erprobt ist. `reprepro` wird dann für den Image-Build nicht gebraucht, sondern nur für Zwischenspeicher und Nachweisführung.
+
+**Was nicht gebraucht wird.**
+
+- **Open Build Service.** OBS kann alles Genannte plus abhängigkeitsgetriebene Rebuilds über eine Paketmenge hinweg. Bei zehn bis zwanzig selbst gewarteten Paketen übersteigt der Betriebsaufwand des Dienstes den Nutzen. Ab etwa hundert Paketen mit gegenseitigen Abhängigkeiten kehrt sich das um, dann ist OBS die richtige Antwort und nicht mehr eine Sammlung von `sbuild`-Jobs.
+- **Jenkins oder ein zweites CI-System.** Bringt gegenüber der in die Forge integrierten CI nichts, was hier gebraucht wird, und erzeugt einen zusätzlichen Wartungshorizont.
+- **Das Debian-Registry-Feature der Forge.** GitLab und Forgejo können Debian-Repositories hosten und sparen den Repo-Host. Für ein Build-Zeit-Repository vertretbar, für ein Repository, aus dem Geräte im Feld ziehen, nicht: Es bindet den Auslieferungsweg an ein System mit kürzerer Lebensdauer als das Produkt.
+
+**Aufwandsverteilung.** Der Bauweg ist Handwerk und in wenigen Wochen aufgebaut. Teuer ist die Bewertungsseite, weil genau diese Leistung mit dem Tracker wegfällt. Die CVE-Last konzentriert sich dabei über die Jahre auf eine kleine Menge: Kernel, `openssl` oder `gnutls`, `glibc`, `systemd`, `curl`, `zlib`, `xz` und die im Image enthaltenen Netzdienste. Ein Image mit 200 Paketen erzeugt keine 200 Wartungsfälle. Die Kennzahl „Anzahl selbst gewarteter Pakete" aus 16.7 ist deshalb gewichtet zu führen: Die zehn Pakete mit der höchsten historischen CVE-Rate bestimmen die Kosten, nicht der Durchschnitt.
 
 ## 17. Over-the-Air-Updates und ihre Bedeutung für die Security Maintenance
 
@@ -1041,6 +1175,17 @@ Zu Debian als Alternative (Abschnitt 16):
 - [Debian LTS](https://wiki.debian.org/LTS) und [Debian Extended LTS](https://wiki.debian.org/LTS/Extended)
 - [Freexian ELTS: Repository und Paketabdeckung](https://deb.freexian.com/extended-lts/)
 - [Debian New Maintainers' Guide](https://www.debian.org/doc/manuals/maint-guide/) und [Debian Developer's Reference](https://www.debian.org/doc/manuals/developers-reference/) zu `quilt`, `dch` und `sbuild`
+
+Zur eigenen Paketwartung und CI (Abschnitt 16.8):
+
+- [sbuild](https://wiki.debian.org/sbuild) und [`mmdebstrap`](https://gitlab.mister-muffin.de/josch/mmdebstrap)
+- [git-buildpackage-Handbuch](https://honk.sigxcpu.org/projects/git-buildpackage/manual-html/)
+- [DEP-3: Patch Tagging Guidelines](https://dep-team.pages.debian.net/deps/dep3/)
+- [reprepro](https://salsa.debian.org/brlink/reprepro) und [aptly](https://www.aptly.info/)
+- [`debmirror`](https://manpages.debian.org/stable/debmirror/debmirror.1.en.html) und [`debrebuild`](https://manpages.debian.org/unstable/devscripts/debrebuild.1.en.html)
+- [autopkgtest](https://salsa.debian.org/ci-team/autopkgtest) und [Lintian](https://lintian.debian.org/)
+- [Security Tracker: Datenrepository](https://salsa.debian.org/security-tracker-team/security-tracker)
+- [Open Build Service](https://openbuildservice.org/) als Alternative ab größerer Paketmenge
 
 Zu OTA-Updates (Abschnitt 17):
 
