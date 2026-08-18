@@ -1,6 +1,6 @@
 # Referenz-Setup: SBOM, VEX und CVE-Maintenance mit Yocto 6.0
 
-Konzept für ein produktionstaugliches Build- und Wartungs-Setup auf Basis von **Yocto Project 6.0 „Wrynose"** (LTS, Release April/Mai 2026, Support bis mindestens April 2030). Ziel ist ein Setup, das die Nachweispflichten aus [SBOM](../compliance/SBOM.md) und [Maintenance](./Maintenance.md) technisch erfüllt, ohne dass der Wartungsaufwand mit der Zahl der CVEs mitwächst.
+Konzept für ein produktionstaugliches Build- und Wartungs-Setup auf Basis von **Yocto Project 6.0 „Wrynose"** (LTS, Release April/Mai 2026, Support bis mindestens April 2030). Ziel ist ein Setup, das die Nachweispflichten aus [SBOM](../compliance/SBOM.md) und [Maintenance](./Maintenance.md) technisch erfüllt, ohne dass der Wartungsaufwand mit der Zahl der CVEs mitwächst. Die Abschnitte 15 bis 17 gehen über Yocto hinaus, weil Produktlebensdauer, Basiswahl und Auslieferungsweg darüber mitentscheiden, ob das Setup trägt.
 
 ## 1. Zielbild und Abgrenzung
 
@@ -14,8 +14,30 @@ Konzept für ein produktionstaugliches Build- und Wartungs-Setup auf Basis von *
 | Meldefähigkeit in 24 h                       | CRA Art. 14 (ab 11.09.2026)                | Vorbereitete CSAF-Pipeline, PSIRT-Kontakt, SBOM-Registry           |
 | Reproduzierbarkeit des ausgelieferten Stands | ISO 26262-8, IEC 62443-4-1 SM-9/10         | Gepinnte Layer, `OEEquivHash`, Hash-Equivalence-Server             |
 | Lizenz-Compliance                            | GPL/LGPL, OpenChain                        | Dieselbe SPDX-Datenbasis + `archiver`-Klasse                       |
+| Ausrollbarkeit des Fixes im Feld             | CRA Anhang I Teil II, UN-R156, FDA §524B   | Signierter OTA-Kanal, siehe Abschnitt 17                           |
 
-**Abgrenzung:** Dieses Konzept behandelt *Security Maintenance*, nicht funktionale Sicherheit. Für die Frage, wie weit Linux überhaupt qualifizierbar ist, siehe [OSS Qualification](../compliance/OSS_Qualification.md). Die dortige Kernaussage gilt unverändert: Architektur so schneiden, dass Linux nicht sicherheitsverantwortlich ist.
+**Abgrenzung:** Dieses Konzept behandelt *Security Maintenance*, nicht funktionale Sicherheit. Wo Zulassungs- und Normenfragen auftauchen (Abschnitt 15.6), geht es um die Frage, was ein Sicherheitsupdate auslöst, nicht um den Sicherheitsnachweis selbst. Für die Frage, wie weit Linux überhaupt qualifizierbar ist, siehe [OSS Qualification](../compliance/OSS_Qualification.md). Die dortige Kernaussage gilt unverändert: Architektur so schneiden, dass Linux nicht sicherheitsverantwortlich ist.
+
+### 1.1 Leitsätze
+
+Fünf Aussagen tragen das gesamte Dokument. Jede Einzelentscheidung in den folgenden Abschnitten lässt sich auf eine davon zurückführen, und wo zwei Abschnitte zum selben Thema unterschiedlich klingen, geben sie die Richtung vor.
+
+1. **Der Aufwand skaliert nicht mit der Zahl der CVEs, sondern mit der Zahl der Änderungen, die eine Requalifizierung auslösen.** Daraus folgt die Ablehnung der CVE-Anzahl als Steuerungsgröße (9.1), die Kadenzregel für den Kernel (6.3) und die gesamte Argumentation des langen Horizonts (15.1, 15.6).
+2. **Build und Scan sind entkoppelt.** Das Lagebild muss länger leben als die Build-Umgebung, mit der der Stand entstanden ist (2, 6.1, 8).
+3. **Die begründete Bewertung ist das Produkt, nicht der Patch.** Sie wird einmal getroffen, versioniert abgelegt und wiederverwendet. Führende Quelle ist der `CVE_STATUS`-Bestand in Git (5.2, 7, 15.8).
+4. **Die Wartungsfähigkeit wird in der Entwicklungsphase festgelegt.** Basiswahl, Hardware-Reserve, Wartungsfläche und Update-Kanal sind später nicht mehr korrigierbar (3.1, 15.2 bis 15.5, 17.1).
+5. **Ohne Auslieferungskanal ist alles davon Dokumentation.** Ein Fix, der das Gerät nicht erreicht, ist kein Fix (17).
+
+### 1.2 Aufbau des Dokuments
+
+| Teil                   | Abschnitte | Horizont und Zweck                                                                                                          |
+| ---------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **A: Referenz-Setup**  | 1 bis 14   | Fünf Jahre, CRA-Fall. Der Betrieb unter der Annahme, dass die gewählte Basis über den Supportzeitraum versorgt wird         |
+| **B: Langer Horizont** | 15         | 15 bis 25 Jahre, Automotive und Medical. Was gilt, wenn diese Annahme entfällt und ein Basiswechsel nicht verfügbar ist      |
+| **C: Basisalternative**| 16         | Debian statt Yocto, mit derselben Zweiteilung nach Horizont                                                                  |
+| **D: Auslieferung**    | 17         | Der OTA-Kanal. Voraussetzung für A und B gleichermaßen, hier zuletzt behandelt, weil er auf beiden aufsetzt                  |
+
+**Wie die Teile zusammenhängen:** Teil A beschreibt den Normalbetrieb. Teil B nimmt ihm eine Annahme weg, nämlich die versorgte Basis, und leitet daraus ein anderes Regime ab: In der zweiten Hälfte eines langen Lebenszyklus ist die Antwort auf eine Schwachstelle überwiegend eine begründete Nichtbehebung mit kompensierender Maßnahme, nicht ein Patch. Das ist kein Widerspruch zu Teil A, sondern dessen Fortsetzung unter verschärfter Randbedingung. **Für Produkte, deren Lebensdauer den Versorgungszeitraum der Basis übersteigt, hat Teil B Vorrang, wo beide etwas zum selben Thema sagen.** Teil C beantwortet die Basisfrage und ist ebenfalls horizontabhängig zu lesen (16.7). Teil D gilt unabhängig vom Horizont.
 
 ## 2. Architekturprinzip: Build und Scan entkoppeln
 
@@ -32,7 +54,7 @@ flowchart LR
     end
 
     subgraph Monitor["Monitor-Kreislauf (täglich, ohne Rebuild)"]
-        D --> E[sbom-cve-check<br/>gegen NVD / CVE-List / EUVD]
+        D --> E[sbom-cve-check<br/>gegen NVD + CVE-List<br/>EUVD über eigenen Konnektor]
         E --> F[Triage: VEX + KEV + EPSS + SSVC]
         F --> G[Ticket / Advisory / CSAF]
     end
@@ -40,7 +62,7 @@ flowchart LR
     F -.->|CVE_STATUS zurück ins Rezept| A
 ```
 
-Der gestrichelte Pfeil ist der wichtigste Teil: Jede Triage-Entscheidung wird als `CVE_STATUS` in Git zurückgeschrieben und erzeugt beim nächsten Build automatisch das passende VEX-Statement. Damit ist die Bewertung versioniert, reviewbar und auditierbar – und muss nicht zweimal getroffen werden.
+Der gestrichelte Pfeil ist der wichtigste Teil: Jede Triage-Entscheidung wird als `CVE_STATUS` in Git zurückgeschrieben und erzeugt beim nächsten Build automatisch das passende VEX-Statement. Damit ist die Bewertung versioniert, reviewbar und auditierbar, und sie muss nicht zweimal getroffen werden.
 
 ## 3. Basis-Setup
 
@@ -56,7 +78,7 @@ Layer-Beschaffung und Build-Einrichtung erfolgen mit dem BitBake-eigenen Werkzeu
 ├── settings.conf                     # Settings des Top Directory
 └── my-product-wrynose/               # Setup
     ├── build/                        # BitBake Build (conf/, init-build-env, tmp/)
-    ├── config/                       # Configuration Instance – eigenes Git-Repo mit Historie
+    ├── config/                       # Configuration Instance, eigenes Git-Repo mit Historie
     └── layers/                       # verwaltete Layer + sources-fixed-revisions.json
 ```
 
@@ -67,7 +89,7 @@ Bemerkenswert für die Nachweisführung: Das `config/`-Verzeichnis ist selbst ei
 ```json
 {
   "version": "1.0",
-  "description": "My Product – Yocto 6.0 wrynose",
+  "description": "My Product, Yocto 6.0 wrynose",
 
   "sources": {
     "bitbake": {
@@ -138,7 +160,7 @@ Bemerkenswert für die Nachweisführung: Das `config/`-Verzeichnis ist selbst ei
         "configurations": [
           {
             "name": "my-product",
-            "description": "My Product – Release-Konfiguration",
+            "description": "My Product, Release-Konfiguration",
             "oe-fragments": ["distro/my-distro"],
             "setup-dir-name": "my-product-wrynose-$machine",
             "notes": "Release-Builds: bitbake my-product-image"
@@ -150,7 +172,7 @@ Bemerkenswert für die Nachweisführung: Das `config/`-Verzeichnis ist selbst ei
 }
 ```
 
-**Initialisierung** – im CI vollständig nicht-interaktiv:
+**Initialisierung**, im CI vollständig nicht-interaktiv:
 
 ```bash
 git clone https://git.openembedded.org/bitbake
@@ -167,19 +189,19 @@ bitbake my-product-image
 
 **Regeln für das Referenz-Setup:**
 
-- **`rev` immer als exakter Commit-SHA**, nie als Branch-Name. `bitbake-setup` erlaubt beides — bei einem Branch-Namen wird jeweils die Spitze ausgecheckt, und der Build ist damit nicht reproduzierbar. `branch` bleibt trotzdem gesetzt: Es wird geprüft, dass der `rev` tatsächlich auf diesem Branch liegt.
-- **`sources-fixed-revisions.json` ist das Nachweisartefakt.** `bitbake-setup` schreibt die tatsächlich ausgecheckten Revisionen in diese Datei unter `layers/`. Sie hat das Format einer Source-Override-Datei und kann per `--source-overrides` wieder in ein `init` eingespeist werden — damit lässt sich ein Release-Stand jederzeit exakt rekonstruieren, auch wenn die ursprüngliche Konfiguration einen Branch statt eines SHA nannte. **Diese Datei gehört pro Release in die Registry** (siehe Abschnitt 8).
+- **`rev` immer als exakter Commit-SHA**, nie als Branch-Name. `bitbake-setup` erlaubt beides. Bei einem Branch-Namen wird jeweils die Spitze ausgecheckt, und der Build ist damit nicht reproduzierbar. `branch` bleibt trotzdem gesetzt: Es wird geprüft, dass der `rev` tatsächlich auf diesem Branch liegt.
+- **`sources-fixed-revisions.json` ist das Nachweisartefakt.** `bitbake-setup` schreibt die tatsächlich ausgecheckten Revisionen in diese Datei unter `layers/`. Sie hat das Format einer Source-Override-Datei und kann per `--source-overrides` wieder in ein `init` eingespeist werden. Damit lässt sich ein Release-Stand jederzeit exakt rekonstruieren, auch wenn die ursprüngliche Konfiguration einen Branch statt eines SHA nannte. **Diese Datei gehört pro Release in die Registry** (siehe Abschnitt 8).
 - **Configuration Template ins Versionsverwaltungssystem**, entweder in einer eigenen Registry (Git-Repo mit `*.conf.json`-Dateien, per `registry`-Setting angebunden) oder als Datei neben dem Produkt-Layer. Für den zweiten Fall ist `bb-layers-file-relative` gedacht: Liegt `meta-my-product` im selben Repo wie die Konfigurationsdatei, wird der Layer relativ zur Konfigurationsdatei eingebunden, statt von `bitbake-setup` verwaltet zu werden.
-- **LTS-Linie `wrynose` als einzige Basis**; Rezept-Upgrades erfolgen über die LTS-Stable-Updates, nicht durch selektives Cherry-Picking aus `master`.
-- **Der BSP-Layer ist der kritische Punkt:** Ein SoC-Vendor-BSP, das nur bis Kernel 6.6 gepflegt wird, macht den CRA-Supportzeitraum von fünf Jahren technisch unerfüllbar. **Diese Frage gehört in die Bauteilauswahl, nicht in die Wartung.**
+- **LTS-Linie `wrynose` als einzige Basis**; Rezept-Upgrades erfolgen über die LTS-Stable-Updates, nicht durch selektives Cherry-Picking aus `master`. Ein Stable-Punktrelease innerhalb der gewählten Linie ist kein Basiswechsel und bleibt auch im langen Horizont zulässig; die Wahl der Linie selbst ist dagegen eine Einmalentscheidung mit der Bindungsdauer des Produkts, siehe 15.5.
+- **Der BSP-Layer ist der kritische Punkt:** Ein SoC-Vendor-BSP, das nur bis Kernel 6.6 gepflegt wird, macht den CRA-Supportzeitraum von fünf Jahren technisch unerfüllbar. **Diese Frage gehört in die Bauteilauswahl, nicht in die Wartung** (Leitsatz 4, ausführlich in 15.9).
 
 **Weitere nutzbare Mechanismen:**
 
 | Befehl / Option                      | Nutzen im Wartungsbetrieb                                                                                                                                                                                                                   |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bitbake-setup status`               | Zeigt Abweichungen zwischen Setup und Configuration Template — als CI-Gate geeignet, um Drift zu erkennen                                                                                                                                   |
+| `bitbake-setup status`               | Zeigt Abweichungen zwischen Setup und Configuration Template, als CI-Gate geeignet, um Drift zu erkennen                                                                                                                                   |
 | `bitbake-setup update`               | Bringt das Setup auf den Stand der Konfiguration. Arbeitet seit 6.0 **nicht-destruktiv**: lokale Commits in Layern werden auf die neue Upstream-Revision rebased, unversionierte Änderungen blockieren den Lauf statt still verlorenzugehen |
-| `--rebase-conflicts-strategy=backup` | Sichert einen konfliktbehafteten Layer in ein Zeitstempel-Verzeichnis und klont neu — der sichere Weg in der Pipeline                                                                                                                       |
+| `--rebase-conflicts-strategy=backup` | Sichert einen konfliktbehafteten Layer in ein Zeitstempel-Verzeichnis und klont neu, der sichere Weg in der Pipeline                                                                                                                       |
 | `--no-network`                       | Arbeitet ausschließlich aus dem lokalen Cache. Für den Release-Build vorzusehen                                                                                                                                                             |
 | `--source-overrides`                 | Testläufe gegen einen Entwickler-Branch, ohne die Produktkonfiguration anzufassen                                                                                                                                                           |
 | `-L` / `--use-local-source`          | Bindet ein lokal verwaltetes Layer-Verzeichnis per Symlink ein, ohne dass `bitbake-setup` es anfasst                                                                                                                                        |
@@ -200,7 +222,7 @@ BUILDHISTORY_COMMIT = "1"
 
 `buildhistory` liefert nebenbei den Paket-/Größen-/Abhängigkeits-Diff zwischen zwei Releases, in Audits regelmäßig die schnellste Antwort auf „Was hat sich seit dem letzten Stand geändert?".
 
-`bitbake-setup` richtet per Default (`common-sstate = yes`) ein gemeinsames sstate-Verzeichnis und eine gemeinsame Hash-Equivalence-Datenbank für alle Setups eines Top Directory ein. Sobald ein firmenweiter Hash-Equivalence-Server im Spiel ist – wie oben konfiguriert – gehört das abgeschaltet und sstate stattdessen explizit in der Build-Konfiguration gesetzt:
+`bitbake-setup` richtet per Default (`common-sstate = yes`) ein gemeinsames sstate-Verzeichnis und eine gemeinsame Hash-Equivalence-Datenbank für alle Setups eines Top Directory ein. Sobald ein firmenweiter Hash-Equivalence-Server im Spiel ist, wie oben konfiguriert, gehört das abgeschaltet und sstate stattdessen explizit in der Build-Konfiguration gesetzt:
 
 ```bash
 bitbake-setup settings set default common-sstate no
@@ -216,7 +238,7 @@ INHERIT += "own-mirrors"
 BB_NO_NETWORK ?= "0"   # im Release-Build auf "1" setzen
 ```
 
-Das `dl-dir`-Setting von `bitbake-setup` sollte auf **dasselbe** Verzeichnis zeigen wie `DL_DIR` des Builds. Dann liegt in einem einzigen Verzeichnis alles, was zum Aufsetzen *und* Bauen nötig ist – die Layer-Repositories eingeschlossen –, und der Release-Build lässt sich mit `bitbake-setup --no-network` und `BB_NO_NETWORK = "1"` vollständig offline wiederholen. Genau das ist der Nachweis, der bei einem Audit in Jahr 6 verlangt wird.
+Das `dl-dir`-Setting von `bitbake-setup` sollte auf **dasselbe** Verzeichnis zeigen wie `DL_DIR` des Builds. Dann liegt in einem einzigen Verzeichnis alles, was zum Aufsetzen *und* Bauen nötig ist, die Layer-Repositories eingeschlossen, und der Release-Build lässt sich mit `bitbake-setup --no-network` und `BB_NO_NETWORK = "1"` vollständig offline wiederholen. Genau das ist der Nachweis, der bei einem Audit in Jahr 6 verlangt wird.
 
 ```bash
 bitbake-setup settings set default dl-dir /work/downloads
@@ -224,9 +246,24 @@ bitbake-setup settings set default dl-dir /work/downloads
 
 Zusätzlich `INHERIT += "archiver"` mit `ARCHIVER_MODE[src] = "patched"` für die GPL-Quellcode-Herausgabe. Dieselben Artefakte decken die Lizenzpflichten mit ab (Doppelnutzen, siehe [SBOM](../compliance/SBOM.md)).
 
+### 3.4 Konfiguration je Build-Typ
+
+Die einzelnen Schalter sind über die folgenden Abschnitte verteilt. Verbindlich ist ihre Zuordnung zu den drei Betriebsarten; sie ist die praktische Umsetzung von Leitsatz 2 und die Stelle, an der später nichts vermischt werden darf.
+
+| Merkmal      | **Release-Build**                                                                    | **Nightly / Merge-Request**                              | **Monitoring** (ohne Build)                        |
+| ------------ | ------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ---------------------------------------------------- |
+| `INHERIT`    | `vex`, `reproducible_build`, `buildhistory`, `own-mirrors`, `archiver`               | zusätzlich `cve-check`                                     | entfällt, kein BitBake beteiligt                    |
+| Netzwerk     | aus: `BB_NO_NETWORK = "1"`, `bitbake-setup --no-network`                              | erlaubt, inklusive NVD-Download                            | erforderlich, gegen die CVE-Datenquellen            |
+| Quellen      | ausschließlich Source-Mirror (3.3)                                                   | Mirror plus Upstream                                       | keine                                                |
+| Erzeugt      | Image, SPDX 3.0, VEX-Manifest, Lizenz- und Quellarchive, Registry-Bündel (Abschnitt 8) | Entwicklerbefund, Datenqualitäts-Gate (4.3)                | Tageslagebild, Eskalationen (Abschnitt 10)          |
+| Werkzeuge    | `bitbake`                                                                            | `bitbake`, `cve-check`, `sbom-cve-check-recipe`            | `sbom-cve-check` plus Zweitscanner (6.1)            |
+| Reproduzierbar | ja, das ist der Zweck                                                              | nein, und das ist zulässig                                 | nicht anwendbar                                      |
+
+Die wichtigste Zeile ist die zweite: Ein Release-Build, der Netzwerkzugriff braucht, ist der häufigste Einzelfehler dieses Setups (Abschnitt 13).
+
 ## 4. SBOM-Erzeugung
 
-`create-spdx` ist in Yocto 6.0 über `INHERIT_DISTRO` **standardmäßig aktiv** und erzeugt SPDX 3.0. Die Variante `create-spdx-2.2` wurde in 6.0 entfernt – wer noch SPDX 2.2 an Kunden liefert, konvertiert nachgelagert aus SPDX 3.0.
+`create-spdx` ist in Yocto 6.0 über `INHERIT_DISTRO` **standardmäßig aktiv** und erzeugt SPDX 3.0. Die Variante `create-spdx-2.2` wurde in 6.0 entfernt. Wer noch SPDX 2.2 an Kunden liefert, konvertiert nachgelagert aus SPDX 3.0.
 
 ### 4.1 Konfiguration
 
@@ -239,7 +276,7 @@ SPDX_PRETTY = "1"
 SPDX_INCLUDE_SOURCES = "1"
 SPDX_INCLUDE_COMPILED_SOURCES = "1"
 
-# Neu in 6.0 – für Embedded der eigentliche Mehrwert:
+# Neu in 6.0, für Embedded der eigentliche Mehrwert:
 SPDX_INCLUDE_KERNEL_CONFIG = "1"     # .config wird ins SBOM übernommen
 SPDX_INCLUDE_PACKAGECONFIG = "1"     # welche Features waren an/aus
 
@@ -264,7 +301,7 @@ SPDX_CUSTOM_ANNOTATION_VARS = "MY_QUALIFICATION_ID MY_APPROVAL_TICKET"
 SPDX_GIT_PURL_MAPPINGS = "gitlab.my-company.internal:pkg:generic"
 ```
 
-`SPDX_INCLUDE_KERNEL_CONFIG` ist der praktisch wertvollste Schalter des 6.0-Releases: Die Kernel-`.config` ist genau die Information, die man bei der Triage von Kernel-CVEs braucht (»Subsystem gar nicht einkompiliert«) und die man sonst manuell nachreichen muss. Sie ist außerdem laut [OSS Qualification](../compliance/OSS_Qualification.md) ohnehin Teil des Konfigurationsnachweises.
+`SPDX_INCLUDE_KERNEL_CONFIG` ist der praktisch wertvollste Schalter des 6.0-Releases: Die Kernel-`.config` ist genau die Information, die man bei der Triage von Kernel-CVEs braucht („Subsystem gar nicht einkompiliert") und die man sonst manuell nachreichen muss. Sie ist außerdem laut [OSS Qualification](../compliance/OSS_Qualification.md) ohnehin Teil des Konfigurationsnachweises.
 
 ### 4.2 Artefakte pro Build
 
@@ -280,7 +317,7 @@ SPDX_GIT_PURL_MAPPINGS = "gitlab.my-company.internal:pkg:generic"
 
 Zusätzlich nützlich: `bitbake meta-world-recipe-sbom` (neu in 6.0) erzeugt SBOM-Dokumente für **alle** Rezepte des Build-Environments, unabhängig davon, ob sie im Image landen. Sinnvoll für die Layer-weite Komponenteninventur, nicht für das Auslieferungs-SBOM.
 
-### 4.3 Datenqualität – der eigentliche Aufwand
+### 4.3 Datenqualität: der eigentliche Aufwand
 
 Die SBOM-Erzeugung ist ein Einzeiler. Die Arbeit steckt in der Zuordenbarkeit; lückenhafte purl/CPE-Zuordnung ist laut [SBOM](../compliance/SBOM.md) der Hauptgrund für schlechte SBOM-Qualität.
 
@@ -291,15 +328,15 @@ Die SBOM-Erzeugung ist ein Einzeiler. Die Arbeit steckt in der Zuordenbarkeit; l
    CVE_PRODUCT = "openssl:openssl"
    CVE_VERSION = "${@d.getVar('PV').split('+')[0]}"
   ```
-2. **`SPDX_PACKAGE_URLS`** (ersetzt das in 6.0 deprecated `SPDX_PACKAGE_URL`) für Komponenten, deren purl nicht automatisch ableitbar ist – typisch bei Vendor-Blobs und internen Rezepten.
+2. **`SPDX_PACKAGE_URLS`** (ersetzt das in 6.0 deprecated `SPDX_PACKAGE_URL`) für Komponenten, deren purl nicht automatisch ableitbar ist, typisch bei Vendor-Blobs und internen Rezepten.
 3. **`SPDX_GIT_PURL_MAPPINGS`** für interne Git-Hosts, damit eigene Komponenten überhaupt eine stabile purl bekommen.
-4. **`SPDX_CONCLUDED_LICENSE`** dort, wo die automatische Lizenzerkennung nachweislich falsch liegt – mit Begründung im Commit.
+4. **`SPDX_CONCLUDED_LICENSE`** dort, wo die automatische Lizenzerkennung nachweislich falsch liegt, mit Begründung im Commit.
 
 **Regressionsschutz:** Ein CI-Gate, das die Anzahl der Komponenten ohne purl/CPE zählt und einen Anstieg gegenüber dem letzten Release als Fehler wertet. Ohne dieses Gate erodiert die Datenqualität mit jedem neuen Rezept.
 
 ### 4.4 Was das SBOM nicht abdeckt
 
-- **Vorkompilierte Vendor-Binaries** (Firmware-Blobs, proprietäre GPU-Treiber, `-bin`-Rezepte): erscheinen als Komponente, aber ohne belastbare Version. Hier ist ergänzende **Binäranalyse** nötig – als Ergänzung, nicht als Ersatz.
+- **Vorkompilierte Vendor-Binaries** (Firmware-Blobs, proprietäre GPU-Treiber, `-bin`-Rezepte): erscheinen als Komponente, aber ohne belastbare Version. Hier ist ergänzende **Binäranalyse** nötig, als Ergänzung und nicht als Ersatz.
 - **Zugekaufte BSPs ohne Quellen:** SBOM vom Lieferanten vertraglich einfordern, inklusive Update-Zusage über die geplante Produktlebensdauer. Fehlt das, ist es ein Beschaffungs-, kein Engineering-Problem.
 - **Applikationsschicht** (Container, Python-/Node-/Rust-Abhängigkeiten oberhalb des Images): eigener Scan (OSV.dev), Ergebnis in dasselbe SBOM mergen.
 
@@ -311,7 +348,7 @@ Die SBOM-Erzeugung ist ein Einzeiler. Die Arbeit steckt in der Zuordenbarkeit; l
 INHERIT += "vex"
 ```
 
-Die `vex`-Klasse erzeugt pro Rezept `${CVE_CHECK_DIR}/${PN}_cve.json` und aggregiert beim Image-Build zu `${IMAGE_NAME}.vex.json`. Sie braucht **keine** CVE-Datenbank und keinen Netzwerkzugriff – sie exportiert nur, was die Metadaten über Patch-Stand und `CVE_STATUS` hergeben. Deshalb ist sie im Release-Build praktisch kostenlos und sollte immer aktiv sein.
+Die `vex`-Klasse erzeugt pro Rezept `${CVE_CHECK_DIR}/${PN}_cve.json` und aggregiert beim Image-Build zu `${IMAGE_NAME}.vex.json`. Sie braucht **keine** CVE-Datenbank und keinen Netzwerkzugriff, sie exportiert nur, was die Metadaten über Patch-Stand und `CVE_STATUS` hergeben. Deshalb ist sie im Release-Build praktisch kostenlos und sollte immer aktiv sein.
 
 ### 5.2 `CVE_STATUS` als Träger der Triage-Entscheidung
 
@@ -356,15 +393,17 @@ CVE_STATUS_NO_NETWORK[status] = "not-applicable-config: \
 
 **Verbindliche Konvention für das Setup:** Jeder `CVE_STATUS`-Eintrag enthält (a) einen der obigen Reasons, (b) eine sachliche Begründung, (c) Datum und (d) Ticket-Referenz. Ein Eintrag ohne Begründung ist im Audit wertlos und im Review abzulehnen. `CVE_CHECK_IGNORE` ist deprecated und darf nicht verwendet werden.
 
+**Führende Quelle.** Der `CVE_STATUS`-Bestand in Git ist die einzige verbindliche Ablage der Triage-Entscheidung (Leitsatz 3). Ticketsystem und Triage-Datenbank, aus der die Advisories nach 5.3 und 9.2 erzeugt werden, sind abgeleitete Sichten: Sie tragen Zuständigkeit, Zeitstempel, Advisory-Text und Meldestatus, aber keine Bewertung, die nicht in Git steht. Diese Festlegung entscheidet zwei sonst offene Fragen: Eine Bewertung, die nur im Ticket existiert, gilt als nicht getroffen und taucht im nächsten Scan wieder auf, und der Bewertungsbestand überlebt nach 15.8 jedes Werkzeug, mit dem er einmal verwaltet wurde.
+
 ### 5.3 Formatwahl
 
 | Zweck                                             | Format                                    | Erzeugung                                     |
 | ------------------------------------------------- | ----------------------------------------- | --------------------------------------------- |
 | Build-intern, Werkzeugkette                       | Yocto-VEX-Manifest / SPDX-3.0-eingebettet | `vex`-Klasse, `SPDX_INCLUDE_VEX`              |
 | Automatisierte Weitergabe, Scanner (Trivy, Grype) | **OpenVEX**                               | Konvertierung aus dem VEX-Manifest, `vexctl`  |
-| Formale Kommunikation nach außen, BSI-Erwartung   | **CSAF 2.0 VEX-Profil**                   | aus der Triage-Datenbank, nicht aus dem Build |
+| Formale Kommunikation nach außen, BSI-Erwartung   | **CSAF 2.0 VEX-Profil**                   | aus der Triage-Datenbank über dem `CVE_STATUS`-Bestand (5.2), nicht aus dem Build |
 
-Siehe [VEX / OpenVEX](../Glossary.md#vex--openvex). Wichtig: VEX-Aussagen sind produkt- **und** versionsspezifisch und veralten mit jedem Build. Ein einmalig erstelltes VEX-Dokument ist kein Asset, sondern ein Haftungsrisiko.
+Siehe [VEX / OpenVEX](../Glossary.md#vex--openvex). Wichtig: VEX-Aussagen sind produkt- **und** versionsspezifisch und veralten mit jedem Build. Ein einmalig erstelltes VEX-Dokument ist kein Asset, sondern ein Haftungsrisiko. Das betrifft das Dokument, nicht die Entscheidung: Solange die Komponentenversion unverändert bleibt, behält der `CVE_STATUS`-Eintrag seine Gültigkeit (15.2), das Dokument muss trotzdem je Release neu erzeugt werden, weil laufend neue Befunde hinzukommen.
 
 ## 6. CVE-Erkennung
 
@@ -380,11 +419,12 @@ Siehe [VEX / OpenVEX](../Glossary.md#vex--openvex). Wichtig: VEX-Aussagen sind p
 | Klassen                   | `cve-check`                          | `sbom-cve-check`, `sbom-cve-check-recipe`  |
 | Eignung                   | Entwickler-Feedback im Merge-Request | **Kontinuierliches Monitoring über Jahre** |
 
-**Empfehlung für das Referenz-Setup:**
+**Empfehlung für das Referenz-Setup**, die Zuordnung zu den Build-Typen steht in 3.4:
 
-- **Release-Build:** `INHERIT += "vex"` (immer), `cve-check` **nicht** im Release-Build. Ein Release-Build, der eine externe Datenbank zieht, ist nicht reproduzierbar und nicht netzwerkfrei baubar.
-- **Nightly-Build / Merge-Request:** `INHERIT += "cve-check"` für schnelles Entwicklerfeedback, mit `sbom-cve-check-recipe` für Rezept-Analysen ohne Kompilierung.
+- **Release-Build:** `vex` immer, `cve-check` **nie**. Ein Release-Build, der eine externe Datenbank zieht, ist nicht reproduzierbar und nicht netzwerkfrei baubar.
+- **Nightly-Build / Merge-Request:** `cve-check` für schnelles Entwicklerfeedback, mit `sbom-cve-check-recipe` für Rezept-Analysen ohne Kompilierung. Der Befund hat hier den Charakter eines Hinweises an die Entwicklung, nicht den einer Bewertung: Bewertet wird ausschließlich im Monitoring-Kreislauf, mit dem Ergebnis nach 5.2.
 - **Monitoring:** `sbom-cve-check` gegen die in der Registry abgelegten SBOMs. Das ist der Pfad, der auch für ein Release aus dem Jahr 2027 im Jahr 2031 noch funktioniert.
+- **Cross-Check:** ein zweiter Scanner mit anderer Datenbasis gegen dasselbe SBOM, praktisch [Grype](./Grype.md). Ein einzelner Scanner als alleinige Wahrheit ist über einen Produktlebenszyklus zu riskant; abweichende Befunde beider Werkzeuge sind ein eigener Triage-Eingang. Bei einer Debian-Basis kehrt sich die Rollenverteilung um, siehe 16.6.
 
 ```bash
 # Monitoring-Lauf, kein Yocto nötig
@@ -399,18 +439,18 @@ sbom-cve-check \
 
 Gemäß [Maintenance](./Maintenance.md) ist die Quellenlandschaft im Umbruch. Für das Setup:
 
-- **NVD** als Primärquelle der Werkzeuge – aber nicht als alleinige Wahrheit behandeln.
+- **NVD** als Primärquelle der Werkzeuge, aber nicht als alleinige Wahrheit behandeln.
 - **CVE-List** (direkt von den CNAs) parallel, `sbom-cve-check` unterstützt beides. Der Kernel-CNA publiziert dort schneller als die NVD anreichert.
-- **EUVD (ENISA)** als zweite Quelle einbinden, spätestens weil NIS2-Pflichten daran hängen und ENISA seit November 2025 CVE Root für europäische Einrichtungen ist.
-- **Distro-/Yocto-Tracker** für Backport-Bewusstsein. Der Yocto-Project-eigene CVE-Status je Release ist für die LTS-Linie die präziseste Quelle.
+- **EUVD (ENISA)** als zweite Quelle einbinden, spätestens weil NIS2-Pflichten daran hängen und ENISA seit November 2025 CVE Root für europäische Einrichtungen ist. Werkzeugseitig ist die Anbindung noch nicht abgedeckt, ein eigener Konnektor ist einzuplanen (Abschnitt 14).
+- **Yocto-Project-eigene CVE-Berichte je Release-Branch** als Orientierung für die Core-Layer. Sie sind hilfreich, aber ausdrücklich **kein** Ersatz für die eigene Bewertung: Es gibt keinen von Scannern konsumierbaren Yocto-Feed mit Backport-Bewusstsein, wie ihn eine Distribution führt (Vergleich in 16.3). Genau diese Lücke füllen `CVE_STATUS` und VEX.
 - **CISA KEV** und **EPSS** als Priorisierungs-Feeds, täglich abgerufen. EPSS-Werte sind volatil; ein zum Release eingefrorener Score ist wertlos (siehe [EPSS](../Glossary.md#epss)).
 
 ### 6.3 Sonderfall Kernel
 
 Die CVE-Flut des Kernel-CNA (432 CVEs in unter 48 Stunden im Juli 2026) macht Ticket-pro-CVE unmöglich. Das Setup begegnet dem dreifach:
 
-1. **Kadenz statt Triage:** Verbindliche Regel „aktueller Stable-Punktrelease der gewählten LTS-Linie innerhalb von *n* Wochen", nicht „jede Kernel-CVE wird einzeln bewertet". Yocto 6.0 liefert Linux 6.18 LTS als Referenz.
-2. **Automatische Vorfilterung:** Yocto bringt Helper-Skripte mit, die Kernel-CVEs gegen die tatsächlich kompilierten Quelldateien prüfen. Zusammen mit `SPDX_INCLUDE_KERNEL_CONFIG` reduziert das den manuellen Anteil erheblich.
+1. **Kadenz statt Triage:** Verbindliche Regel „aktueller Stable-Punktrelease der gewählten LTS-Linie innerhalb von *n* Wochen", nicht „jede Kernel-CVE wird einzeln bewertet". Yocto 6.0 liefert Linux 6.18 LTS als Referenz. Die Regel ersetzt die Triage nicht, sie legt fest, welche Menge überhaupt in sie gelangt. Sie ist selbst eine begründete, datierte und freigegebene Entscheidung auf Komponentenebene und wird als Policy geführt, damit Abschnitt 7 nicht so gelesen wird, als müsse jede einzelne Kernel-CVE einen eigenen `CVE_STATUS`-Eintrag bekommen.
+2. **Automatische Vorfilterung:** Das Skript `generate-cve-exclusions.py` aus dem Yocto Security Manual (Abschnitt „Linux kernel vulnerabilities") erzeugt aus den Kernel-CVE-Daten fertige `CVE_STATUS`-Einträge für die gewählte Kernel-Version. Zusammen mit `SPDX_INCLUDE_KERNEL_CONFIG` und der Prüfung gegen die tatsächlich kompilierten Quelldateien reduziert das den manuellen Anteil erheblich. Das Ergebnis ist maschinell erzeugt und trägt keine produktbezogene Begründung; es ersetzt die Konvention aus 5.2 für die Restmenge nicht.
 3. **Restmenge per SSVC:** Nur was nach 1 und 2 übrig bleibt, geht in den Entscheidungsbaum.
 
 **Vorab mit Prüfern und Kunden klären:** Eine Policy „alles ab CVSS 7.0 wird gepatcht" ist unter dem CNA-Modell mengenmäßig nicht durchhaltbar. Die risikobasierte Begründung (Kernel-Config, deaktivierte Subsysteme, kein Multi-User-Betrieb, keine unprivilegierten Namespaces) gehört dokumentiert **bevor** der erste Audit stattfindet, nicht danach.
@@ -428,19 +468,20 @@ Eingangsgrößen und ihre jeweilige Rolle sind im [Glossary](../Glossary.md) bes
                              │
    CVSS 4.0 (Schwere) ───────┤
    EPSS (Wahrscheinlichkeit) ┤ ──►  SSVC-Entscheidungsbaum  ──►  Track | Track* | Attend | Act
-   CISA KEV (Ausnutzung) ────┘                                        │
-                                                                      ▼
+   CISA KEV (Ausnutzung) ────┘                                         │
+                                                                       ▼
                                             Fix / Mitigation / Advisory / dokumentiertes Akzeptieren
 ```
 
 **Feste Regeln des Setups:**
 
-- **KEV-Treffer eskaliert immer**, unabhängig vom CVSS-Score – aber erst nach VEX-Prüfung. Eine ausgenutzte Schwachstelle in nicht erreichbarem Code bleibt irrelevant.
+- **KEV-Treffer eskaliert immer**, unabhängig vom CVSS-Score, aber erst nach VEX-Prüfung. Eine ausgenutzte Schwachstelle in nicht erreichbarem Code bleibt irrelevant.
 - **SSVC-Baum wird einmal produktspezifisch festgelegt** und dann unverändert angewendet. Der Nutzen liegt in der Nachvollziehbarkeit, nicht in der Feinjustierung.
-- **Jede Entscheidung endet in `CVE_STATUS**` – auch „Act". Dann eben mit `backported-patch` nach dem Fix. Eine Entscheidung, die nur im Ticketsystem steht, taucht im nächsten Scan wieder auf.
+- **Jede Entscheidung über die Restmenge endet in `CVE_STATUS`**, auch „Act". Dann eben mit `backported-patch` nach dem Fix. Eine Entscheidung, die nur im Ticketsystem steht, taucht im nächsten Scan wieder auf (5.2).
+- **Mengenentscheidungen werden nicht als Einzeleinträge geführt.** Die Kernel-Kadenz aus 6.3 und Sammelfälle wie `CVE_STATUS_NO_NETWORK` sind der richtige Ort dafür. Wer versucht, sie in Einzelbewertungen aufzulösen, erzeugt genau den Aufwand, den Leitsatz 1 vermeiden soll.
 - **Kein CVSS-Schwellwert als alleiniges Steuerungsmaß.** Siehe [CVSS 4.0](../Glossary.md#cvss-40).
 
-Für den nachgelagerten Schritt — das Backporten des Upstream-Fixes auf die eingefrorene Rezeptversion — siehe [Ericsson yocto-security-tools](./Yocto_Security_Tools.md). Die Werkzeuge lesen die `cve-summary.json` aus `sbom-cve-check` direkt ein und respektieren bestehende `CVE_STATUS`-Einträge.
+Für den nachgelagerten Schritt, das Backporten des Upstream-Fixes auf die eingefrorene Rezeptversion, siehe [Ericsson yocto-security-tools](./Yocto_Security_Tools.md). Die Werkzeuge lesen die `cve-summary.json` ein, also entweder das Ergebnis von `cve-check` oder den gleichnamigen Export von `sbom-cve-check` (6.1), und respektieren bestehende `CVE_STATUS`-Einträge.
 
 ## 8. SBOM-Registry und Release-Artefakte
 
@@ -464,9 +505,11 @@ registry/my-product/1.4.2/
 **Anforderungen:**
 
 - **Unveränderlich.** Ein nachträglich korrigiertes SBOM ist ein neues SBOM mit eigener Version.
-- **Retention ≥ Supportzeitraum + Puffer.** CRA verlangt mindestens fünf Jahre; Medizintechnik eher 10+. Die Registry überlebt damit typischerweise das Build-System – noch ein Grund, das Monitoring nicht von BitBake abhängig zu machen.
+- **Retention ≥ Supportzeitraum + Puffer.** CRA verlangt mindestens fünf Jahre, Medizintechnik eher 10+. Die Registry überlebt damit typischerweise das Build-System, noch ein Grund, das Monitoring nicht von BitBake abhängig zu machen. Für Lebensdauern jenseits des CRA-Horizonts gilt die Bemessung aus 15.8, dort 30 Jahre einschließlich Migrationsplan.
 - **Über eine API abfragbar**, denn die 24-Stunden-Meldefrist des CRA lässt keinen Raum für „Wer hat nochmal das SBOM von 1.4.2?".
-- **Verknüpft mit der Feldbestandsliste:** Welche Seriennummern / Fahrzeuge / Geräte tragen welchen Software-Stand? Ohne diese Zuordnung ist das beste SBOM im Incident-Fall nutzlos.
+- **Verknüpft mit der Feldbestandsliste:** Welche Seriennummern / Fahrzeuge / Geräte tragen welchen Software-Stand? Ohne diese Zuordnung ist das beste SBOM im Incident-Fall nutzlos. Gefüllt wird diese Zuordnung aus der Rollout-Telemetrie, siehe 17.5.
+
+**Erweiterungen des Bündels an anderer Stelle.** Das Bündel ist der Anker der gesamten Nachweisführung und wächst an drei Stellen: um Testevidenz und Prüfstandskonfiguration (15.7), um den archivierten Build-Container samt Buildtools (15.8) und um das Update-Bundle mit Signatur und Rollout-Policy (17.5). Wer nur diesen Abschnitt umsetzt, hat den Stand belegt, aber nicht seine Herstellbarkeit und nicht seine Ausrollbarkeit.
 
 ## 9. Reporting
 
@@ -481,20 +524,36 @@ registry/my-product/1.4.2/
 | Abstand zum aktuellen LTS-Stable-Kernel                 | Kadenz-Einhaltung                          |
 | Komponenten mit EOL-Upstream                            | Strukturrisiko, wichtigste Größe überhaupt |
 
-Bewusst **nicht** als KPI: die absolute CVE-Anzahl. Sie ist seit dem Kernel-CNA-Modell als Steuerungsgröße gescheitert und erzeugt falsche Anreize.
+Bewusst **nicht** als KPI: die absolute CVE-Anzahl. Sie ist seit dem Kernel-CNA-Modell als Steuerungsgröße gescheitert und erzeugt falsche Anreize (Leitsatz 1).
+
+**Zusätzlich für den langen Horizont und den Auslieferungskanal.** Die Teile B und D fordern an mehreren Stellen Kennzahlen nach; sie sind hier gesammelt, damit das Reporting eine einzige Definition hat:
+
+| Kennzahl                                                          | Aussage                                                   | Quelle |
+| ----------------------------------------------------------------- | ---------------------------------------------------------- | ------ |
+| Patch-Bestand je Rezept (Anzahl und Zeilenumfang)                 | Rückportierbarkeit, Frühindikator der Wartungsklippe      | 15.4   |
+| Abstand zur Flash-Slot-Grenze, aktuelle und nächste Basis         | Ausrollbarkeit künftiger Fixes                            | 15.5   |
+| Abstand zum validierten Zeitbudget, aktuelle und nächste Basis    | Machbarkeit eines Basiswechsels                           | 15.5   |
+| Restlaufzeit der zugesagten Versorgung je Basisbaustein           | Vorlauf für Basiswahl und Übergangsplanung                | 15.5, 16.7 |
+| Anzahl gleichzeitig versorgter Baselines                          | Vervielfachung von Triage, Test und Registry-Pflege        | 15.9   |
+| Anzahl selbst gewarteter Pakete beziehungsweise Rezepte           | Eigenwartungslast nach Ende der Fremdversorgung           | 16.7   |
+| Zeit von der Bewertung bis zur Abdeckung eines Flottenanteils      | Tatsächliche Reaktionszeit, nicht nur Fix-Bereitstellung  | 17.4   |
+| Anteil Geräte ohne Update-Check seit *n* Tagen                    | Funktionsfähigkeit des Auslieferungskanals                | 17.4   |
 
 ### 9.2 Extern (Kunden, Behörden)
 
-- **CSAF 2.0** Advisories, generiert aus der Triage-Datenbank, publiziert über `https://my-company.example/.well-known/csaf/provider-metadata.json`; Verweis in `security.txt`. BSI TR-03183-3 setzt CSAF faktisch voraus.
-- **SBOM auf Anfrage** an die Marktüberwachung – nach CRA Anhang VII Teil der technischen Dokumentation, keine Veröffentlichungspflicht.
+- **CSAF 2.0** Advisories, generiert aus der Triage-Datenbank über dem `CVE_STATUS`-Bestand (5.2), publiziert über `https://my-company.example/.well-known/csaf/provider-metadata.json`; Verweis in `security.txt`. BSI TR-03183-3 setzt CSAF faktisch voraus.
+- **SBOM auf Anfrage** an die Marktüberwachung, nach CRA Anhang VII Teil der technischen Dokumentation, keine Veröffentlichungspflicht.
 - **Coordinated Vulnerability Disclosure Policy** nach ISO/IEC 29147/30111, mit benanntem PSIRT-Kontakt.
 - **CRA-Meldewege:** Zugang zur Single Reporting Platform eingerichtet und **getestet**, bevor die Fristen ab 11.09.2026 greifen. 24 h Frühwarnung / 72 h Meldung / 14 Tage Abschlussbericht lassen keinen Raum für Recherche oder Zugangsklärung.
 
 ## 10. Wartungskadenz
 
+Die folgende Kadenz gilt für die **aktive Phase**, also solange die gewählte Basis mit Stable-Updates versorgt wird. Sie ist damit die Kadenz des CRA-Horizonts. Wie sich Takt und Wartungsergebnis danach verschieben, wenn die Basis eingefroren ist und nur noch rückportiert wird, steht in 15.10; die dortige Tabelle setzt diese hier fort und ersetzt sie nicht.
+
 | Takt          | Tätigkeit                                                                                                                      |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Täglich       | `sbom-cve-check` gegen alle aktiven Release-SBOMs; KEV- und EPSS-Feed aktualisieren                                            |
+| Täglich       | Rollout- und Erreichbarkeitsstatus der Flotte prüfen (Abschnitt 17.4)                                                          |
 | Täglich       | Automatische Eskalation bei KEV-Treffer oder SSVC `Act`                                                                        |
 | Wöchentlich   | Triage-Runde für die Restmenge; `CVE_STATUS`-Merge-Requests reviewen                                                           |
 | Monatlich     | LTS-Stable-Update: neue SHAs in die Configuration Template, `bitbake-setup status` → `update`, Nightly-Build, Regressionstests |
@@ -515,6 +574,8 @@ Bewusst **nicht** als KPI: die absolute CVE-Anzahl. Sie ist seit dem Kernel-CNA-
 
 Die Trennung von SBOM-Owner und PSIRT ist wichtig: Datenqualität und Bewertung sind verschiedene Fähigkeiten und geraten sonst in Interessenkonflikt.
 
+Zwei Zuständigkeiten kommen mit den Teilen B bis D hinzu und sind zu benennen, weil sie sonst zwischen den Rollen liegen bleiben: der **Auslieferungskanal** einschließlich Schlüsselverwaltung, Rollout-Policy und Flottenerreichbarkeit (Abschnitt 17), und nach Ende der Fremdversorgung die **eigene Paket- beziehungsweise Backport-Wartung** (15.5, 16.7). Für beide gilt die Anforderung aus 15.9: Über die Produktlebensdauer wechseln die Personen, der begründete `CVE_STATUS`-Bestand ist das, was bleibt.
+
 ## 12. Nachweismapping CRA Anhang I Teil II
 
 | CRA-Anforderung                                            | Artefakt im Setup                                                                    |
@@ -526,11 +587,16 @@ Die Trennung von SBOM-Owner und PSIRT ist wichtig: Datenqualität und Bewertung 
 | CVD-Policy betreiben                                       | Policy nach ISO/IEC 29147/30111, publiziert                                          |
 | Kontaktkanäle bereitstellen                                | `security.txt`, PSIRT-Postfach                                                       |
 | Updates kostenlos und getrennt von Funktionsupdates        | Separate Security-Release-Linie                                                      |
+| Sicher ausliefern können                                   | Signierter OTA-Kanal mit Anti-Rollback (Abschnitt 17)                                |
 | Betroffenheit bewerten                                     | VEX-Manifest + dokumentierte SSVC-Entscheidungen                                     |
 
-Fuzzing der externen Schnittstellen ist bewusst mit aufgeführt: Nach den Erfahrungen aus [OSS Qualification Talk](../compliance/OSS_Qualification_Talk.md) liefert es auch im Kernel relevante Befunde, hat aber hohen Initialaufwand (syzkaller) – also früh einplanen, nicht nachrüsten.
+Das Mapping deckt den CRA ab. Die sektorspezifischen Anforderungen aus UN-R155 und UN-R156, ISO 26262-8, ISO 24089, IEC 62304, IEC 81001-5-1 und FDA §524B sind in 15.6 behandelt. Die Artefakte sind dieselben, unterschiedlich sind die Adressaten und die Frage, was eine erneute Genehmigungshandlung auslöst.
+
+Fuzzing der externen Schnittstellen ist bewusst mit aufgeführt: Nach den Erfahrungen aus [OSS Qualification Talk](../compliance/OSS_Qualification_Talk.md) liefert es auch im Kernel relevante Befunde, hat aber hohen Initialaufwand (syzkaller), also früh einplanen und nicht nachrüsten.
 
 ## 13. Bekannte Stolperfallen
+
+Die folgenden Punkte betreffen das Referenz-Setup selbst. Die Stolperfallen des Auslieferungskanals stehen in 17.6, die einer Debian-Basis in 16.4 und 16.7, und die des langen Horizonts sind über 15.2 bis 15.9 verteilt und in 15.11 zusammengefasst.
 
 - **Release-Build mit Netzwerkzugriff.** `cve-check` im Release-Build zieht die NVD-Datenbank und macht den Build nicht reproduzierbar. Trennen.
 - **VEX ohne Begründung.** `CVE_STATUS[...] = "ignored: siehe Ticket"` ohne Reason und Sachargument fällt im Audit durch und ist schlimmer als kein Eintrag.
@@ -546,22 +612,26 @@ Fuzzing der externen Schnittstellen ist bewusst mit aufgeführt: Nach den Erfahr
 
 ## 14. Offene Punkte
 
+Offen im Sinne von Teil A, also am Referenz-Setup selbst. Was für den langen Horizont zusätzlich fehlt, ist in 15.11 gesammelt.
+
 - Stand Ende Juli 2026 ist **keine harmonisierte CRA-Norm** im EU-Amtsblatt zitiert. Bis dahin muss direkt gegen Anhang I nachgewiesen werden; EN 40000-1-3 ist zu beobachten.
 - **IEC 62304 Edition 2** (erwartet August 2026) ändert für Medizinprodukte das Klassenschema; die harmonisierte Fassung bleibt vorerst EN 62304:2006+A1:2015.
 - Die **EUVD**-Anbindung ist werkzeugseitig noch nicht so gut abgedeckt wie NVD; eigener Konnektor voraussichtlich nötig.
-- **`sbom-cve-check`** ist neu in 6.0 (Bootlin) und in der Praxis noch jung – Fallback auf `cve-check` bzw. einen zweiten Scanner für Cross-Checks vorsehen.
+- **`sbom-cve-check`** ist neu in 6.0 (Bootlin) und in der Praxis noch jung. Fallback auf `cve-check` und Cross-Check gegen einen zweiten Scanner sind deshalb in 6.1 fest vorgesehen, siehe [Grype](./Grype.md).
 
-## 15. Ausblick: 25 Jahre Wartung mit minimalem Impact (Automotive und Medical)
+## 15. Langer Horizont: 25 Jahre Wartung mit minimalem Impact (Automotive und Medical)
 
 Die Abschnitte 1 bis 14 beschreiben ein Setup, das den CRA-Supportzeitraum von fünf Jahren trägt. Fahrzeuge und Medizingeräte laufen aber deutlich länger: Nutzfahrzeuge und Bahnfahrzeuge erreichen 20 bis 30 Jahre, bildgebende Systeme, Beatmungs- und Dialysegeräte 15 bis 25 Jahre. Für diesen Horizont ist der Treiber nicht mehr der CRA, sondern die Sektorregulierung und der Liefervertrag. Der Zielkonflikt ist derselbe wie im Automotive-Erfahrungsbericht formuliert: Sicherheitswartung über mehr als zehn Jahre bei gleichzeitig **kleinen und begrenzten Softwareänderungen in der Wartungsphase** (siehe *Experiences with responsible usage of Open-Source Software*, VDA 2023, S. 5, sowie [OSS Qualification Talk](../compliance/OSS_Qualification_Talk.md)).
 
 Die Einschränkung ist dabei schärfer, als der Wortlaut vermuten lässt: In beiden Domänen ist ein Upgrade auf neuere Komponenten oder eine neuere Yocto-Linie in der Wartungsphase meist überhaupt nicht verfügbar, und ein Hardwaretausch im Feld kommt nur bei teuren Geräten in kleinen Stückzahlen in Frage. Abschnitt 15.2 behandelt diese Randbedingung, weil sie die gesamte übrige Strategie bestimmt.
 
+**Verhältnis zu den Abschnitten 1 bis 14.** Dieser Teil widerruft nichts aus Teil A: Entkopplung von Build und Scan, `CVE_STATUS` als führende Quelle, Registry, SSVC und Meldewege gelten unverändert und sind gerade das, was 25 Jahre überdauern muss. Er nimmt Teil A eine Annahme weg, nämlich die versorgte Basis, und leitet daraus drei Verschiebungen ab: Die Kadenz aus Abschnitt 10 gilt nur bis zum Ende der Basisversorgung und wird danach durch 15.10 fortgeschrieben, die Retention aus Abschnitt 8 wird nach 15.8 neu bemessen, und das typische Wartungsergebnis verschiebt sich von Patch zu begründeter Nichtbehebung mit kompensierender Maßnahme. Wo Teil A und Teil B unterschiedlich klingen, ist das die Ursache.
+
 ### 15.1 Warum 25 Jahre ein anderer Problemtyp sind
 
 Kein Baustein der Kette hält 25 Jahre am Stück. Die Größenordnungen:
 
-| Baustein                              | Realistische Supportdauer                                       | Anzahl Wechsel in 25 Jahren |
+| Baustein                              | Realistische Supportdauer                                       | Rechnerisch nötige Wechsel in 25 Jahren |
 | ------------------------------------- | --------------------------------------------------------------- | --------------------------- |
 | Yocto LTS (`wrynose`)                 | 4 Jahre                                                         | 6 bis 7                     |
 | Linux LTS (kernel.org)                | 2 bis 6 Jahre, seit der Ankündigung von 2023 tendenziell kürzer | 5 bis 10                    |
@@ -628,7 +698,7 @@ Nach 15.2 ist die Basiswahl in der Regel nicht wiederholbar. Sie muss deshalb be
 | Option                                                                             | Deckung                      | Einordnung                                                                                                                                                                                                   |
 | ---------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **CIP SLTS** (Civil Infrastructure Platform)                                       | 10+ Jahre je Kernel-Reihe    | Für Industrie, Bahn und Energie entstanden, genau auf diesen Horizont ausgelegt. Yocto-seitig über `meta-cip` bzw. Debian-basiert über `isar-cip-core`. Die naheliegende Basis, wenn 25 Jahre gefordert sind |
-| **Debian ELTS** (Freexian)                                                         | 10 Jahre je Release          | Trägt die Userspace-Seite, wenn das Produkt nicht Yocto-nativ sein muss. Kombination mit CIP über ISAR ist etabliert                                                                                         |
+| **Debian ELTS** (Freexian)                                                         | 10 Jahre je Release          | Trägt die Userspace-Seite, wenn das Produkt nicht Yocto-nativ sein muss. Kombination mit CIP über ISAR ist etabliert. Die Frist läuft ab dem Debian-Release, nicht ab Serienstart, und danach fällt die Userspace-Wartung vollständig an das Produktteam zurück (16.7)                                                                                         |
 | **Kommerzieller LTS-Vertrag** (Wind River, Siemens, Timesys, Canonical und andere) | vertraglich, 10 bis 15 Jahre | Kauft Backport-Kapazität ein. Prüfen, ob der Anbieter die eigene Konfiguration wirklich abdeckt, nicht nur seine Referenzdistribution                                                                        |
 | **Eigene Backport-Mannschaft**                                                     | beliebig                     | Nur tragfähig, wenn die Wartungsfläche aus 15.3 klein genug ist. Werkzeugseitig unterstützt durch [Ericsson yocto-security-tools](./Yocto_Security_Tools.md)                                                 |
 | **Reine kernel.org-LTS**                                                           | 2 bis 6 Jahre                | Erzwingt fünf bis zehn Kernel-Migrationen, die nach 15.2 gar nicht finanzierbar sind. Für 25 Jahre nicht geeignet                                                                                            |
@@ -719,7 +789,7 @@ Was für 25 Jahre ergänzt werden muss:
 - Archivierter Build-Container plus Buildtools je Release.
 - Testevidenz und Prüfstandskonfiguration als Teil des Registry-Bündels.
 - Schlüsselwechsel- und Vertrauensanker-Erneuerung im Update-Mechanismus, einschließlich Post-Quantum-Pfad.
-- Kennzahlen „Patch-Bestand je Rezept", „Abstand zur Flash-Slot-Grenze" und „Abstand zum Zeitbudget" im Reporting, als Frühindikatoren für die Wartungsklippe.
+- Erhebung der Frühindikatoren für die Wartungsklippe im laufenden Betrieb. Definiert sind sie in 9.1; was fehlt, ist die automatische Ermittlung von Patch-Bestand, Slot-Abstand und Zeitbudget-Abstand je Build.
 - Prozess für kompensierende Maßnahmen: definierter Weg von „Fix nicht rückportierbar" über technische Ersatzmaßnahme und dokumentierte Risikoakzeptanz bis zur Kundeninformation, mit `CVE_STATUS`-Abbildung (`upstream-wontfix` beziehungsweise `unpatched` mit Begründung) statt stiller Duldung.
 - Medien- und Formatmigrationsplan für eine Aufbewahrung von 30 Jahren.
 
@@ -727,13 +797,21 @@ Was für 25 Jahre ergänzt werden muss:
 
 ## 16. Debian als Alternative zu Yocto
 
-Aus Abschnitt 15 folgt die Frage, ob Yocto für einen Horizont von 15 bis 25 Jahren überhaupt die richtige Basis ist. Die Yocto-LTS-Linie trägt vier Jahre, Debian stable plus LTS trägt fünf und mit ELTS zehn Jahre je Release, und die Sicherheitsarbeit wird dabei von der Distribution geleistet statt vom Produktteam. Der Vergleich lohnt deshalb unabhängig davon, wie die Entscheidung am Ende ausfällt.
+Aus Abschnitt 15 folgt die Frage, ob Yocto für einen Horizont von 15 bis 25 Jahren überhaupt die richtige Basis ist. Die Yocto-LTS-Linie trägt vier Jahre, Debian stable plus LTS trägt fünf und mit ELTS zehn Jahre je Release, und die Sicherheitsarbeit wird dabei von der Distribution geleistet statt vom Produktteam.
+
+**Das Ergebnis dieses Abschnitts vorweg**, weil die Einzelkriterien in unterschiedliche Richtungen zeigen und einzeln gelesen zu gegensätzlichen Schlüssen führen:
+
+- **Für den CRA-Horizont von fünf Jahren** ist eine Debian-Basis die günstigere Wahl, sofern Ressourcenbudget und Hardware sie zulassen. Die Distribution leistet Triage und Backport, das Produktteam bewertet nur die Restmenge (16.3), und die SBOM-Datenqualität ist im Wesentlichen geschenkt (16.2).
+- **Für 15 bis 25 Jahre** verlagert Debian den Aufwand, statt ihn zu beseitigen. Die Versorgung endet zehn Jahre nach dem Debian-Release, danach fällt dieselbe Arbeit an wie bei Yocto, zuzüglich eines fremden Patch-Deltas und eines Werkzeugwechsels mitten im Lebenszyklus (16.7).
+- **Die technische Passung schlägt beides.** Ressourcenbudget, Custom-SoC und Compile-Zeit-Konfiguration entscheiden vor der Supportdauer, weil sie nach 15.2 gar nicht erst verhandelbar sind (16.4).
+
+Die folgenden Unterabschnitte begründen das im Einzelnen. Der Vergleich lohnt unabhängig davon, wie die Entscheidung am Ende ausfällt, weil er offenlegt, welche Leistung man bei Yocto selbst erbringt.
 
 ### 16.1 Die drei Wege, Debian in ein Produkt zu bringen
 
 | Weg                                        | Werkzeug                                                                                          | Charakter                                                                                                                                                       |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Installiertes Debian**                   | `debootstrap`, `mmdebstrap`, Installer                                                            | Veränderliches System mit `apt`, Updates aus dem Repository. Für Geräte mit reichlich Ressourcen und Betreiberzugriff, aber ohne definierten Auslieferungsstand |
+| **Installiertes Debian**                   | `debootstrap`, `mmdebstrap`, Installer                                                            | Veränderliches System mit `apt`, Updates aus dem Repository. Für Geräte mit reichlich Ressourcen und Betreiberzugriff, aber ohne definierten Auslieferungsstand. Für Produktgeräte nach 17.2 ausgeschlossen, weil der resultierende Zustand weder testbar noch nachweisbar ist |
 | **Gebautes Image aus Debian-Binärpaketen** | **ISAR** (Siemens, BitBake-basiert), **ELBE** (Linutronix, XML-basiert), **debos** (YAML-Rezepte) | Reproduzierbares, unveränderliches Image mit definiertem Paketstand. Der für Embedded relevante Weg                                                             |
 | **Debian-Derivat mit Langzeitpflege**      | **CIP Core** (`isar-cip-core`) mit SLTS-Kernel, kommerzielle ELTS-Verträge                        | Debian-Userspace plus auf 10+ Jahre ausgelegter Kernel. Die Kombination, die den Horizont aus 15.5 adressiert                                                   |
 
@@ -759,7 +837,7 @@ Aus Abschnitt 15 folgt die Frage, ob Yocto für einen Horizont von 15 bis 25 Jah
 
 ### 16.3 Der entscheidende Unterschied: wer die Triage macht
 
-Der gesamte Apparat aus den Abschnitten 5 bis 7 dieses Dokuments existiert, weil für ein Yocto-Image niemand außer dem Produktteam die Frage beantwortet, ob eine CVE die eingebaute Version tatsächlich betrifft. Es gibt keinen Yocto-Feed mit Backport-Bewusstsein, deshalb müssen `CVE_STATUS`, VEX-Manifest und SSVC-Baum diese Lücke füllen.
+Der gesamte Apparat aus den Abschnitten 5 bis 7 dieses Dokuments existiert, weil für ein Yocto-Image niemand außer dem Produktteam die Frage beantwortet, ob eine CVE die eingebaute Version tatsächlich betrifft. Die CVE-Berichte des Yocto-Projekts (6.2) helfen bei den Core-Layern, sind aber weder produktbezogen noch werkzeugseitig als Provider konsumierbar; deshalb müssen `CVE_STATUS`, VEX-Manifest und SSVC-Baum diese Lücke füllen.
 
 Bei einer Debian-Basis leistet den größten Teil davon das Debian-Sicherheitsteam. Der Security Tracker sagt je Paket und je Suite, ob eine CVE offen, gefixt, nicht betroffen oder als „no-dsa" eingestuft ist, und er berücksichtigt Backports. Diese Bewertung ist werkzeugseitig konsumierbar: Der Debian-Provider ist unter anderem in [Grype](./Grype.md) enthalten. Praktisch bedeutet das eine erhebliche Reduktion der Restmenge, die überhaupt in die eigene Triage gelangt.
 
@@ -774,6 +852,8 @@ Der Preis dafür ist Kontrollverlust: Die Bewertung stammt aus einer fremden Que
 - **Qualifikationsargumentation.** Wo nach [OSS Qualification](../compliance/OSS_Qualification.md) der vollständige Nachweis über Herkunft und Bauart jeder Komponente gefordert ist, ist ein selbst gebauter Stand leichter zu vertreten als ein zugekaufter Binärstand, auch wenn dessen Quellen offenliegen.
 
 ### 16.5 Entscheidungshilfe und Mischformen
+
+Die Entscheidung hat zwei Achsen, die getrennt zu beantworten sind: die technische Passung (schließt aus) und der Horizont (verschiebt nur die Kosten). Die technische Achse wird zuerst geprüft.
 
 - **Yocto**, wenn das Ressourcenbudget eng ist, ein Custom-SoC im Spiel ist, Compile-Zeit-Konfiguration gebraucht wird oder die Qualifikation vollständige Bauhoheit verlangt.
 - **Debian mit ISAR oder ELBE**, wenn die Hardware mainline-nah und ausreichend dimensioniert ist, der Userspace groß ist und die Sicherheitsarbeit der Distribution genutzt werden soll. Für einen Horizont jenseits von zehn Jahren ist dabei der Übergang aus 16.7 einzuplanen.
@@ -870,7 +950,7 @@ Regulatorisch ist der Kanal nicht optional:
 - **UN-R156** macht das Software-Update-Management-System zur Genehmigungsvoraussetzung, einschließlich der Nachweise über sichere Auslieferung und Zustandsbedingungen des Fahrzeugs.
 - **FDA §524B** verlangt für Medizinprodukte ausdrücklich die Fähigkeit, Updates und Patches sicher auszuliefern, als Teil des Postmarket-Plans.
 
-Praktisch heißt das: Die Update-Fähigkeit ist eine Anforderung aus der Wartung an die Architektur, und sie fällt in derselben frühen Phase wie die Entscheidungen aus 15.2.
+Praktisch heißt das: Die Update-Fähigkeit ist eine Anforderung aus der Wartung an die Architektur, und sie fällt in derselben frühen Phase wie die Entscheidungen aus 15.2. Der Abschnitt steht am Ende, weil er auf den Teilen A bis C aufsetzt, nicht weil er nachgeordnet wäre; in der Entwurfsreihenfolge gehört er neben die Bauteilauswahl, und im Nachweismapping (Abschnitt 12) ist er als eigene CRA-Anforderung geführt.
 
 ### 17.2 Verfahren
 
@@ -934,13 +1014,13 @@ registry/my-product/1.4.2/
 - [Yocto Project – Creating a Software Bill of Materials](https://docs.yoctoproject.org/6.0/dev-manual/sbom.html)
 - [Yocto Project Security Manual – Checking for Vulnerabilities](https://docs.yoctoproject.org/6.0/security-manual/vulnerabilities.html)
 - [Yocto Project – Migration notes for 6.0](https://docs.yoctoproject.org/6.0/migration-guides/migration-6.0.html)
-- [BitBake User Manual – Setting Up The Environment With `bitbake-setup](https://docs.yoctoproject.org/bitbake/dev/bitbake-user-manual/bitbake-user-manual-environment-setup.html)`
+- [BitBake User Manual: Setting Up The Environment With `bitbake-setup`](https://docs.yoctoproject.org/bitbake/dev/bitbake-user-manual/bitbake-user-manual-environment-setup.html)
 - [OpenEmbedded Configuration Fragments](https://docs.yoctoproject.org/ref-manual/fragments.html)
 - [Yocto Project Releases (LTS-Übersicht)](https://wiki.yoctoproject.org/wiki/Releases)
-- [openembedded-core: `meta/conf/cve-check-map.conf](https://git.openembedded.org/openembedded-core/tree/meta/conf/cve-check-map.conf?h=wrynose)`
+- [openembedded-core: `meta/conf/cve-check-map.conf`](https://git.openembedded.org/openembedded-core/tree/meta/conf/cve-check-map.conf?h=wrynose)
 - [Bootlin: Announcing sbom-cve-check](https://bootlin.com/blog/announcing-sbom-cve-check-a-lightweight-cve-analysis-tool-for-your-sbom/)
 
-Zum Ausblick in Abschnitt 15:
+Zum langen Horizont (Abschnitt 15):
 
 - [Civil Infrastructure Platform: SLTS-Kernel](https://www.cip-project.org/) und [`isar-cip-core`](https://gitlab.com/cip-project/cip-core/isar-cip-core)
 - [Kernel.org: Active kernel releases und Projektionen](https://www.kernel.org/category/releases.html)
