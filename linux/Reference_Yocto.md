@@ -1,6 +1,6 @@
 # Referenz-Setup: SBOM, VEX und CVE-Maintenance mit Yocto 6.0
 
-Konzept für ein produktionstaugliches Build- und Wartungs-Setup auf Basis von **Yocto Project 6.0 „Wrynose"** (LTS, Release April/Mai 2026, Support bis mindestens April 2030). Ziel ist ein Setup, das die Nachweispflichten aus [SBOM](../compliance/SBOM.md) und [Maintenance](./Maintenance.md) technisch erfüllt, ohne dass der Wartungsaufwand mit der Zahl der CVEs mitwächst. Die Abschnitte 15 bis 17 gehen über Yocto hinaus, weil Produktlebensdauer, Basiswahl und Auslieferungsweg darüber mitentscheiden, ob das Setup trägt.
+Konzept für ein produktionstaugliches Build- und Wartungs-Setup auf Basis von **Yocto Project 6.0 „Wrynose"** (LTS, Release April/Mai 2026, Support bis mindestens April 2030). Ziel ist ein Setup, das die Nachweispflichten aus [SBOM](../compliance/SBOM.md) und [Maintenance](./Maintenance.md) technisch erfüllt, ohne dass der Wartungsaufwand mit der Zahl der CVEs mitwächst. Die Abschnitte 15 bis 18 gehen über Yocto hinaus, weil Produktlebensdauer, Basiswahl und Auslieferungsweg darüber mitentscheiden, ob das Setup trägt.
 
 ## 1. Zielbild und Abgrenzung
 
@@ -14,7 +14,7 @@ Konzept für ein produktionstaugliches Build- und Wartungs-Setup auf Basis von *
 | Meldefähigkeit in 24 h                       | CRA Art. 14 (ab 11.09.2026)                | Vorbereitete CSAF-Pipeline, PSIRT-Kontakt, SBOM-Registry           |
 | Reproduzierbarkeit des ausgelieferten Stands | ISO 26262-8, IEC 62443-4-1 SM-9/10         | Gepinnte Layer, `OEEquivHash`, Hash-Equivalence-Server             |
 | Lizenz-Compliance                            | GPL/LGPL, OpenChain                        | Dieselbe SPDX-Datenbasis + `archiver`-Klasse                       |
-| Ausrollbarkeit des Fixes im Feld             | CRA Anhang I Teil II, UN-R156, FDA §524B   | Signierter OTA-Kanal, siehe Abschnitt 17                           |
+| Ausrollbarkeit des Fixes im Feld             | CRA Anhang I Teil II, UN-R156, FDA §524B   | Signierter OTA-Kanal, siehe Abschnitt 18                           |
 
 **Abgrenzung:** Dieses Konzept behandelt *Security Maintenance*, nicht funktionale Sicherheit. Wo Zulassungs- und Normenfragen auftauchen (Abschnitt 15.6), geht es um die Frage, was ein Sicherheitsupdate auslöst, nicht um den Sicherheitsnachweis selbst. Für die Frage, wie weit Linux überhaupt qualifizierbar ist, siehe [OSS Qualification](../compliance/OSS_Qualification.md). Die dortige Kernaussage gilt unverändert: Architektur so schneiden, dass Linux nicht sicherheitsverantwortlich ist.
 
@@ -25,8 +25,8 @@ Fünf Aussagen tragen das gesamte Dokument. Jede Einzelentscheidung in den folge
 1. **Der Aufwand skaliert nicht mit der Zahl der CVEs, sondern mit der Zahl der Änderungen, die eine Requalifizierung auslösen.** Daraus folgt die Ablehnung der CVE-Anzahl als Steuerungsgröße (9.1), die Kadenzregel für den Kernel (6.3) und die gesamte Argumentation des langen Horizonts (15.1, 15.6).
 2. **Build und Scan sind entkoppelt.** Das Lagebild muss länger leben als die Build-Umgebung, mit der der Stand entstanden ist (2, 6.1, 8).
 3. **Die begründete Bewertung ist das Produkt, nicht der Patch.** Sie wird einmal getroffen, versioniert abgelegt und wiederverwendet. Führende Quelle ist der `CVE_STATUS`-Bestand in Git (5.2, 7, 15.8).
-4. **Die Wartungsfähigkeit wird in der Entwicklungsphase festgelegt.** Basiswahl, Hardware-Reserve, Wartungsfläche und Update-Kanal sind später nicht mehr korrigierbar (3.1, 15.2 bis 15.5, 17.1).
-5. **Ohne Auslieferungskanal ist alles davon Dokumentation.** Ein Fix, der das Gerät nicht erreicht, ist kein Fix (17).
+4. **Die Wartungsfähigkeit wird in der Entwicklungsphase festgelegt.** Basiswahl, Hardware-Reserve, Wartungsfläche und Update-Kanal sind später nicht mehr korrigierbar (3.1, 15.2 bis 15.5, 18.1).
+5. **Ohne Auslieferungskanal ist alles davon Dokumentation.** Ein Fix, der das Gerät nicht erreicht, ist kein Fix (18).
 
 ### 1.2 Aufbau des Dokuments
 
@@ -34,10 +34,10 @@ Fünf Aussagen tragen das gesamte Dokument. Jede Einzelentscheidung in den folge
 | ---------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | **A: Referenz-Setup**  | 1 bis 14   | Fünf Jahre, CRA-Fall. Der Betrieb unter der Annahme, dass die gewählte Basis über den Supportzeitraum versorgt wird         |
 | **B: Langer Horizont** | 15         | 15 bis 25 Jahre, Automotive und Medical. Was gilt, wenn diese Annahme entfällt und ein Basiswechsel nicht verfügbar ist      |
-| **C: Basisalternative**| 16         | Debian statt Yocto, mit derselben Zweiteilung nach Horizont                                                                  |
-| **D: Auslieferung**    | 17         | Der OTA-Kanal. Voraussetzung für A und B gleichermaßen, hier zuletzt behandelt, weil er auf beiden aufsetzt                  |
+| **C: Basisalternativen**| 16 bis 17 | Debian (16) und Buildroot (17) statt Yocto, jeweils mit derselben Zweiteilung nach Horizont                                  |
+| **D: Auslieferung**    | 18         | Der OTA-Kanal. Voraussetzung für A und B gleichermaßen, hier zuletzt behandelt, weil er auf beiden aufsetzt                  |
 
-**Wie die Teile zusammenhängen:** Teil A beschreibt den Normalbetrieb. Teil B nimmt ihm eine Annahme weg, nämlich die versorgte Basis, und leitet daraus ein anderes Regime ab: In der zweiten Hälfte eines langen Lebenszyklus ist die Antwort auf eine Schwachstelle überwiegend eine begründete Nichtbehebung mit kompensierender Maßnahme, nicht ein Patch. Das ist kein Widerspruch zu Teil A, sondern dessen Fortsetzung unter verschärfter Randbedingung. **Für Produkte, deren Lebensdauer den Versorgungszeitraum der Basis übersteigt, hat Teil B Vorrang, wo beide etwas zum selben Thema sagen.** Teil C beantwortet die Basisfrage und ist ebenfalls horizontabhängig zu lesen (16.7). Teil D gilt unabhängig vom Horizont.
+**Wie die Teile zusammenhängen:** Teil A beschreibt den Normalbetrieb. Teil B nimmt ihm eine Annahme weg, nämlich die versorgte Basis, und leitet daraus ein anderes Regime ab: In der zweiten Hälfte eines langen Lebenszyklus ist die Antwort auf eine Schwachstelle überwiegend eine begründete Nichtbehebung mit kompensierender Maßnahme, nicht ein Patch. Das ist kein Widerspruch zu Teil A, sondern dessen Fortsetzung unter verschärfter Randbedingung. **Für Produkte, deren Lebensdauer den Versorgungszeitraum der Basis übersteigt, hat Teil B Vorrang, wo beide etwas zum selben Thema sagen.** Teil C beantwortet die Basisfrage und ist ebenfalls horizontabhängig zu lesen (16.7, 17.4); die drei Basen stehen in 17.8 nebeneinander. Teil D gilt unabhängig vom Horizont.
 
 ## 2. Architekturprinzip: Build und Scan entkoppeln
 
@@ -507,9 +507,9 @@ registry/my-product/1.4.2/
 - **Unveränderlich.** Ein nachträglich korrigiertes SBOM ist ein neues SBOM mit eigener Version.
 - **Retention ≥ Supportzeitraum + Puffer.** CRA verlangt mindestens fünf Jahre, Medizintechnik eher 10+. Die Registry überlebt damit typischerweise das Build-System, noch ein Grund, das Monitoring nicht von BitBake abhängig zu machen. Für Lebensdauern jenseits des CRA-Horizonts gilt die Bemessung aus 15.8, dort 30 Jahre einschließlich Migrationsplan.
 - **Über eine API abfragbar**, denn die 24-Stunden-Meldefrist des CRA lässt keinen Raum für „Wer hat nochmal das SBOM von 1.4.2?".
-- **Verknüpft mit der Feldbestandsliste:** Welche Seriennummern / Fahrzeuge / Geräte tragen welchen Software-Stand? Ohne diese Zuordnung ist das beste SBOM im Incident-Fall nutzlos. Gefüllt wird diese Zuordnung aus der Rollout-Telemetrie, siehe 17.5.
+- **Verknüpft mit der Feldbestandsliste:** Welche Seriennummern / Fahrzeuge / Geräte tragen welchen Software-Stand? Ohne diese Zuordnung ist das beste SBOM im Incident-Fall nutzlos. Gefüllt wird diese Zuordnung aus der Rollout-Telemetrie, siehe 18.5.
 
-**Erweiterungen des Bündels an anderer Stelle.** Das Bündel ist der Anker der gesamten Nachweisführung und wächst an drei Stellen: um Testevidenz und Prüfstandskonfiguration (15.7), um den archivierten Build-Container samt Buildtools (15.8) und um das Update-Bundle mit Signatur und Rollout-Policy (17.5). Wer nur diesen Abschnitt umsetzt, hat den Stand belegt, aber nicht seine Herstellbarkeit und nicht seine Ausrollbarkeit.
+**Erweiterungen des Bündels an anderer Stelle.** Das Bündel ist der Anker der gesamten Nachweisführung und wächst an drei Stellen: um Testevidenz und Prüfstandskonfiguration (15.7), um den archivierten Build-Container samt Buildtools (15.8) und um das Update-Bundle mit Signatur und Rollout-Policy (18.5). Wer nur diesen Abschnitt umsetzt, hat den Stand belegt, aber nicht seine Herstellbarkeit und nicht seine Ausrollbarkeit.
 
 ## 9. Reporting
 
@@ -536,8 +536,8 @@ Bewusst **nicht** als KPI: die absolute CVE-Anzahl. Sie ist seit dem Kernel-CNA-
 | Restlaufzeit der zugesagten Versorgung je Basisbaustein           | Vorlauf für Basiswahl und Übergangsplanung                | 15.5, 16.7 |
 | Anzahl gleichzeitig versorgter Baselines                          | Vervielfachung von Triage, Test und Registry-Pflege        | 15.9   |
 | Anzahl selbst gewarteter Pakete beziehungsweise Rezepte           | Eigenwartungslast nach Ende der Fremdversorgung           | 16.7   |
-| Zeit von der Bewertung bis zur Abdeckung eines Flottenanteils      | Tatsächliche Reaktionszeit, nicht nur Fix-Bereitstellung  | 17.4   |
-| Anteil Geräte ohne Update-Check seit *n* Tagen                    | Funktionsfähigkeit des Auslieferungskanals                | 17.4   |
+| Zeit von der Bewertung bis zur Abdeckung eines Flottenanteils      | Tatsächliche Reaktionszeit, nicht nur Fix-Bereitstellung  | 18.4   |
+| Anteil Geräte ohne Update-Check seit *n* Tagen                    | Funktionsfähigkeit des Auslieferungskanals                | 18.4   |
 
 ### 9.2 Extern (Kunden, Behörden)
 
@@ -553,7 +553,7 @@ Die folgende Kadenz gilt für die **aktive Phase**, also solange die gewählte B
 | Takt          | Tätigkeit                                                                                                                      |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Täglich       | `sbom-cve-check` gegen alle aktiven Release-SBOMs; KEV- und EPSS-Feed aktualisieren                                            |
-| Täglich       | Rollout- und Erreichbarkeitsstatus der Flotte prüfen (Abschnitt 17.4)                                                          |
+| Täglich       | Rollout- und Erreichbarkeitsstatus der Flotte prüfen (Abschnitt 18.4)                                                          |
 | Täglich       | Automatische Eskalation bei KEV-Treffer oder SSVC `Act`                                                                        |
 | Wöchentlich   | Triage-Runde für die Restmenge; `CVE_STATUS`-Merge-Requests reviewen                                                           |
 | Monatlich     | LTS-Stable-Update: neue SHAs in die Configuration Template, `bitbake-setup status` → `update`, Nightly-Build, Regressionstests |
@@ -574,7 +574,7 @@ Die folgende Kadenz gilt für die **aktive Phase**, also solange die gewählte B
 
 Die Trennung von SBOM-Owner und PSIRT ist wichtig: Datenqualität und Bewertung sind verschiedene Fähigkeiten und geraten sonst in Interessenkonflikt.
 
-Zwei Zuständigkeiten kommen mit den Teilen B bis D hinzu und sind zu benennen, weil sie sonst zwischen den Rollen liegen bleiben: der **Auslieferungskanal** einschließlich Schlüsselverwaltung, Rollout-Policy und Flottenerreichbarkeit (Abschnitt 17), und nach Ende der Fremdversorgung die **eigene Paket- beziehungsweise Backport-Wartung** (15.5, 16.7). Für beide gilt die Anforderung aus 15.9: Über die Produktlebensdauer wechseln die Personen, der begründete `CVE_STATUS`-Bestand ist das, was bleibt.
+Zwei Zuständigkeiten kommen mit den Teilen B bis D hinzu und sind zu benennen, weil sie sonst zwischen den Rollen liegen bleiben: der **Auslieferungskanal** einschließlich Schlüsselverwaltung, Rollout-Policy und Flottenerreichbarkeit (Abschnitt 18), und nach Ende der Fremdversorgung die **eigene Paket- beziehungsweise Backport-Wartung** (15.5, 16.7). Für beide gilt die Anforderung aus 15.9: Über die Produktlebensdauer wechseln die Personen, der begründete `CVE_STATUS`-Bestand ist das, was bleibt.
 
 ## 12. Nachweismapping CRA Anhang I Teil II
 
@@ -587,7 +587,7 @@ Zwei Zuständigkeiten kommen mit den Teilen B bis D hinzu und sind zu benennen, 
 | CVD-Policy betreiben                                       | Policy nach ISO/IEC 29147/30111, publiziert                                          |
 | Kontaktkanäle bereitstellen                                | `security.txt`, PSIRT-Postfach                                                       |
 | Updates kostenlos und getrennt von Funktionsupdates        | Separate Security-Release-Linie                                                      |
-| Sicher ausliefern können                                   | Signierter OTA-Kanal mit Anti-Rollback (Abschnitt 17)                                |
+| Sicher ausliefern können                                   | Signierter OTA-Kanal mit Anti-Rollback (Abschnitt 18)                                |
 | Betroffenheit bewerten                                     | VEX-Manifest + dokumentierte SSVC-Entscheidungen                                     |
 
 Das Mapping deckt den CRA ab. Die sektorspezifischen Anforderungen aus UN-R155 und UN-R156, ISO 26262-8, ISO 24089, IEC 62304, IEC 81001-5-1 und FDA §524B sind in 15.6 behandelt. Die Artefakte sind dieselben, unterschiedlich sind die Adressaten und die Frage, was eine erneute Genehmigungshandlung auslöst.
@@ -596,7 +596,7 @@ Fuzzing der externen Schnittstellen ist bewusst mit aufgeführt: Nach den Erfahr
 
 ## 13. Bekannte Stolperfallen
 
-Die folgenden Punkte betreffen das Referenz-Setup selbst. Die Stolperfallen des Auslieferungskanals stehen in 17.6, die einer Debian-Basis in 16.4, 16.7 und 16.8, und die des langen Horizonts sind über 15.2 bis 15.9 verteilt und in 15.11 zusammengefasst.
+Die folgenden Punkte betreffen das Referenz-Setup selbst. Die Stolperfallen des Auslieferungskanals stehen in 18.6, die einer Debian-Basis in 16.4, 16.7 und 16.8, die einer Buildroot-Basis in 17.4 und 17.6, und die des langen Horizonts sind über 15.2 bis 15.9 verteilt und in 15.11 zusammengefasst.
 
 - **Release-Build mit Netzwerkzugriff.** `cve-check` im Release-Build zieht die NVD-Datenbank und macht den Build nicht reproduzierbar. Trennen.
 - **VEX ohne Begründung.** `CVE_STATUS[...] = "ignored: siehe Ticket"` ohne Reason und Sachargument fällt im Audit durch und ist schlimmer als kein Eintrag.
@@ -805,13 +805,13 @@ Aus Abschnitt 15 folgt die Frage, ob Yocto für einen Horizont von 15 bis 25 Jah
 - **Für 15 bis 25 Jahre** verlagert Debian den Aufwand, statt ihn zu beseitigen. Die Versorgung endet zehn Jahre nach dem Debian-Release, danach fällt dieselbe Arbeit an wie bei Yocto, zuzüglich eines fremden Patch-Deltas und eines Werkzeugwechsels mitten im Lebenszyklus (16.7).
 - **Die technische Passung schlägt beides.** Ressourcenbudget, Custom-SoC und Compile-Zeit-Konfiguration entscheiden vor der Supportdauer, weil sie nach 15.2 gar nicht erst verhandelbar sind (16.4).
 
-Die folgenden Unterabschnitte begründen das im Einzelnen. Der Vergleich lohnt unabhängig davon, wie die Entscheidung am Ende ausfällt, weil er offenlegt, welche Leistung man bei Yocto selbst erbringt.
+Die folgenden Unterabschnitte begründen das im Einzelnen. Der Vergleich lohnt unabhängig davon, wie die Entscheidung am Ende ausfällt, weil er offenlegt, welche Leistung man bei Yocto selbst erbringt. Die dritte Option, Buildroot, steht in Abschnitt 17; die zusammenfassende Gegenüberstellung aller drei Basen in 17.8.
 
 ### 16.1 Die drei Wege, Debian in ein Produkt zu bringen
 
 | Weg                                        | Werkzeug                                                                                          | Charakter                                                                                                                                                       |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Installiertes Debian**                   | `debootstrap`, `mmdebstrap`, Installer                                                            | Veränderliches System mit `apt`, Updates aus dem Repository. Für Geräte mit reichlich Ressourcen und Betreiberzugriff, aber ohne definierten Auslieferungsstand. Für Produktgeräte nach 17.2 ausgeschlossen, weil der resultierende Zustand weder testbar noch nachweisbar ist |
+| **Installiertes Debian**                   | `debootstrap`, `mmdebstrap`, Installer                                                            | Veränderliches System mit `apt`, Updates aus dem Repository. Für Geräte mit reichlich Ressourcen und Betreiberzugriff, aber ohne definierten Auslieferungsstand. Für Produktgeräte nach 18.2 ausgeschlossen, weil der resultierende Zustand weder testbar noch nachweisbar ist |
 | **Gebautes Image aus Debian-Binärpaketen** | **ISAR** (Siemens, BitBake-basiert), **ELBE** (Linutronix, XML-basiert), **debos** (YAML-Rezepte) | Reproduzierbares, unveränderliches Image mit definiertem Paketstand. Der für Embedded relevante Weg                                                             |
 | **Debian-Derivat mit Langzeitpflege**      | **CIP Core** (`isar-cip-core`) mit SLTS-Kernel, kommerzielle ELTS-Verträge                        | Debian-Userspace plus auf 10+ Jahre ausgelegter Kernel. Die Kombination, die den Horizont aus 15.5 adressiert                                                   |
 
@@ -858,6 +858,7 @@ Die Entscheidung hat zwei Achsen, die getrennt zu beantworten sind: die technisc
 - **Yocto**, wenn das Ressourcenbudget eng ist, ein Custom-SoC im Spiel ist, Compile-Zeit-Konfiguration gebraucht wird oder die Qualifikation vollständige Bauhoheit verlangt.
 - **Debian mit ISAR oder ELBE**, wenn die Hardware mainline-nah und ausreichend dimensioniert ist, der Userspace groß ist und die Sicherheitsarbeit der Distribution genutzt werden soll. Für einen Horizont jenseits von zehn Jahren ist dabei der Übergang aus 16.7 einzuplanen.
 - **CIP Core**, wenn beides zutrifft: Debian-Userspace mit ELTS und SLTS-Kernel ist die einzige Kombination, die für 25 Jahre eine zugesagte Versorgung beider Hälften vorweisen kann.
+- **Buildroot** als dritte Option, wenn das Gerät klein und geschlossen ist und die Wartungsfläche eine Eigenwartung ab dem zweiten Jahr trägt (17.5). Die vollständige Gegenüberstellung steht in 17.8.
 - **Mischform entlang der Zwei-Geschwindigkeiten-Architektur aus 15.3:** Yocto für die eingefrorene, ressourcenkritische Basisplattform, Debian-basierte Container für die netzexponierte, schnell zu aktualisierende Einheit. Damit trägt jede Seite dort, wo sie stark ist, und die Sicherheitsupdates mit der höchsten Frequenz laufen über den Pfad mit der besten Datenlage.
 
 ### 16.6 Was sich am Referenz-Setup ändert
@@ -1072,11 +1073,131 @@ Vier Details entscheiden über den Nutzen dieser Pipeline:
 
 **Aufwandsverteilung.** Der Bauweg ist Handwerk und in wenigen Wochen aufgebaut. Teuer ist die Bewertungsseite, weil genau diese Leistung mit dem Tracker wegfällt. Die CVE-Last konzentriert sich dabei über die Jahre auf eine kleine Menge: Kernel, `openssl` oder `gnutls`, `glibc`, `systemd`, `curl`, `zlib`, `xz` und die im Image enthaltenen Netzdienste. Ein Image mit 200 Paketen erzeugt keine 200 Wartungsfälle. Die Kennzahl „Anzahl selbst gewarteter Pakete" aus 16.7 ist deshalb gewichtet zu führen: Die zehn Pakete mit der höchsten historischen CVE-Rate bestimmen die Kosten, nicht der Durchschnitt.
 
-## 17. Over-the-Air-Updates und ihre Bedeutung für die Security Maintenance
+## 17. Buildroot als Alternative zu Yocto
 
-### 17.1 Warum OTA die Voraussetzung und nicht die Ergänzung ist
+Neben der Distributionsbasis aus Abschnitt 16 steht die dritte übliche Option: dasselbe Prinzip wie Yocto, alles aus Quellen gebaut, aber mit einem radikal einfacheren Werkzeug. Buildroot ist Kconfig plus GNU Make und erzeugt aus einer einzigen Konfigurationsdatei Toolchain, Bootloader, Kernel und Root-Dateisystem.
 
-Alles in den Abschnitten 1 bis 16 erzeugt Wissen: welche Komponenten enthalten sind, welche Schwachstellen relevant sind, welcher Fix nötig ist. Nichts davon verändert den Zustand eines Geräts im Feld. Diese Lücke schließt allein der Update-Weg. **Ohne belastbaren Auslieferungskanal ist Schwachstellenmanagement eine Dokumentationsübung**, und die Wartungskadenz aus Abschnitt 10 beschreibt dann nur, wie schnell ein Fix gebaut wird, nicht wie schnell er wirkt.
+**Das Ergebnis dieses Abschnitts vorweg:**
+
+- **Buildroot löst das Bauproblem, nicht das Wartungsproblem.** Es erzeugt kleinere Images mit erheblich weniger Werkzeugkomplexität, liefert aber weder eine Ablage für die Triage-Entscheidung noch eine Supportlinie, die den CRA-Horizont abdeckt.
+- **Die LTS-Frist ist der harte Ausschlussgrund.** Eine Buildroot-LTS-Linie wird etwa ein Jahr gepflegt, gegenüber vier Jahren bei Yocto und fünf bis zehn bei Debian. Wer bei fünf Jahren Produktversorgung bleibt, betreibt ab Jahr zwei die Eigenwartung aus 15.5, also den Endzustand des langen Horizonts von Beginn an.
+- **Für kleine, geschlossene Geräte mit schmalem Userspace bleibt es trotzdem die passende Wahl**, weil dort die Wartungsfläche aus 15.3 klein genug ist, dass die Eigenwartung tragbar wird, und weil Buildroots Modell diese Fläche ehrlicher sichtbar macht als jedes Layer-System.
+
+Der Vergleich lohnt aus demselben Grund wie der mit Debian: Er legt offen, welche Leistung des Referenz-Setups vom Build-System kommt und welche vom eigenen Prozess.
+
+### 17.1 Was Buildroot ist und was es nicht ist
+
+Buildroot baut wie Yocto alles aus Quellen, verwendet dafür aber GNU Make als Haupt-Build-Werkzeug und Kconfig zur Konfiguration (*Mastering Embedded Linux Programming*, 3. Aufl., S. 165). Das Ergebnis ist ein Image, kein Paketsatz: Es gibt keine Binärpakete, keinen Paketfeed und im Regelfall keinen Paketmanager auf dem Ziel. Ein Auslieferungsstand ist genau eine `defconfig` plus die Buildroot-Revision plus gegebenenfalls ein `BR2_EXTERNAL`-Baum.
+
+Daraus folgt der eigentliche Charakterunterschied. Yocto ist ein Distributionsbaukasten mit Metadatenmodell, Layern, Overrides, geteiltem Zustand und Paketebene. Buildroot ist ein Image-Generator, der bewusst auf all das verzichtet. Was in Yocto über Layer-Priorität, `bbappend` und Override-Syntax gelöst wird, hat in Buildroot kein Gegenstück: Es gibt `BR2_EXTERNAL` für eigene Pakete, `defconfig`-Dateien und `BR2_GLOBAL_PATCH_DIR` für Patches, aber keine Mechanik, mit der mehrere Varianten dieselbe Basis unterschiedlich überschreiben.
+
+Für die Wartungsfrage relevant ist der Releasezyklus: vier Releases pro Jahr, wovon das Februar-Release als LTS geführt und rund ein Jahr gepflegt wird. Sicherheitskorrekturen erfolgen in Buildroot überwiegend als Versionssprung des betroffenen Pakets, nicht als minimaler Rückportierung, weil das Projekt keine eigenen Paketzweige pflegt.
+
+### 17.2 Vergleich
+
+| Kriterium                  | Yocto / OpenEmbedded                                               | Buildroot                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Inhalt                     | aus Quellen gebaut                                                 | aus Quellen gebaut, gleiches Prinzip                                                                             |
+| Konfigurationsmodell       | Layer, Rezepte, Klassen, Overrides                                 | eine `defconfig` in Kconfig, `BR2_EXTERNAL` für Eigenes                                                          |
+| Einstiegshürde             | hoch, BitBake-Spezialwissen                                        | niedrig, Make und Kconfig sind bekannt                                                                           |
+| Erstbau                    | Stunden bis Tage ohne sstate                                       | typisch unter einer Stunde bis wenige Stunden                                                                    |
+| Inkrementeller Bau         | sstate plus Hash-Equivalence-Server, teamweit geteilt              | `BR2_PER_PACKAGE_DIRECTORIES` je Arbeitsplatz, kein geteilter Cache; Konfigurationsänderungen erzwingen oft Neubau |
+| Image-Größe                | frei skalierbar, unter 10 MB möglich                               | ebenso, das Minimum wird ohne Zusatzaufwand erreicht                                                              |
+| Varianten aus einer Basis  | Kerngeschäft über Layer und `MACHINE`/`DISTRO`                     | eine `defconfig` je Variante, Wiederverwendung nur über Fragmente und Konvention                                 |
+| Paketebene im Ziel         | optional rpm, ipk oder deb, Feed möglich                           | keine, das Image ist die kleinste auslieferbare Einheit                                                          |
+| Vendor-BSP                 | De-facto-Standard, Layer der SoC-Hersteller                        | Community-`defconfigs`, Herstellerunterstützung deutlich seltener                                                |
+| Reproduzierbarkeit         | `OEEquivHash`, Hash-Equivalence-Server                             | `BR2_REPRODUCIBLE` plus Hashdateien je Paket, Nachweis über Image-Vergleich                                       |
+| Quellcode-Herausgabe       | `archiver`-Klasse                                                  | `make legal-info` sammelt Quellen und Lizenztexte mit                                                            |
+| SBOM                       | `create-spdx`, SPDX 3.0 nativ                                      | kein nativer SPDX- oder CycloneDX-Export; Datenbasis aus `make show-info` (JSON) und `make legal-info`           |
+| Komponentenkennung         | purl, Qualität ist Handarbeit (4.3)                                | CPE-IDs je Paket gepflegt, purl fehlt weitgehend                                                                  |
+| CVE-Erkennung im Build     | `cve-check`                                                        | `make pkg-stats` mit CPE-Abgleich gegen NVD, zusätzlich Upstream-Versionsstand                                    |
+| Ablage der Bewertung       | `CVE_STATUS` im Rezept, versioniert mit dem Stand                  | `<PKG>_IGNORE_CVES` in der Upstream-`.mk`, nicht produktbezogen (17.3)                                            |
+| VEX                        | `vex`-Klasse, SPDX-integriert                                      | kein Gegenstück, extern zu führen                                                                                 |
+| Supportdauer               | 4 Jahre je LTS-Linie                                               | rund 1 Jahr je LTS-Linie, danach Eigenwartung                                                                    |
+| Sicherheitskorrektur       | Rückportierung im Rezept üblich                                    | überwiegend Versionssprung des Pakets                                                                             |
+
+### 17.3 Der entscheidende Unterschied: es gibt keinen Ort für die Bewertung
+
+Bei Debian war die Leitfrage, wer die Triage macht (16.3). Bei Buildroot ist die Leitfrage, **wo die eigene Triage-Entscheidung liegt**, und die Antwort lautet: nirgends im Build-System.
+
+Leitsatz 3 verlangt, dass die begründete Bewertung einmal getroffen, versioniert abgelegt und wiederverwendet wird, und Abschnitt 5.2 macht `CVE_STATUS` im Rezept zur führenden Quelle. Der Wert dieser Konstruktion liegt nicht im Datenformat, sondern in der Kopplung: Die Bewertung steht neben der Version, die sie bewertet, wandert mit ihr durch Git und wird beim Versionssprung zwangsläufig mit angefasst.
+
+Buildroot kennt zwar `<PKG>_IGNORE_CVES`, aber diese Liste gehört dem Upstream-Paket, nicht dem Produkt. Sie sagt „das Buildroot-Projekt hält diese CVE für die enthaltene Version für unzutreffend", nicht „dieses Produkt ist nicht betroffen, weil die Funktion nicht erreichbar ist". Eine produktbezogene Bewertung dort einzutragen bedeutet, den Upstream-Baum zu forken und dieses Delta über den Lebenszyklus zu tragen, was 15.4 gerade vermeiden will.
+
+Der gangbare Weg ist deshalb, den Bewertungsbestand vollständig aus dem Build-System herauszunehmen: ein eigenes Git-Repository mit OpenVEX-Aussagen, geschlüsselt über Paketname und Version, das der SBOM-Erzeugung nachgelagert angewandt wird. Das funktioniert und ist mit den Werkzeugen aus Abschnitt 6.1 auch entkoppelt betreibbar. Was verloren geht, ist die Zwangskopplung: Nichts erzwingt, dass eine Bewertung noch zu der Version passt, die tatsächlich gebaut wurde. Dieser Abgleich wird zu einem eigenen CI-Schritt, der bei Yocto durch das Metadatenmodell entfällt.
+
+Der zweite strukturelle Unterschied betrifft die Auslieferung und wirkt in die andere Richtung: Ohne Paketebene im Ziel gibt es nur das vollständige Image. Das schließt Teil-Updates aus, entspricht aber genau der Empfehlung aus 18.2, wo paketbasierte Updates für Produktgeräte ohnehin ausgeschlossen werden. Der Zustandsraum eines Buildroot-Geräts ist damit von vornherein eindeutig, und der Nachweis, welcher Stand auf welchem Gerät läuft, ist einfacher als bei jeder paketbasierten Basis.
+
+### 17.4 Die Supportfrist ist die eigentliche Einschränkung
+
+Mit rund einem Jahr Pflege je LTS-Linie ist Buildroot die kurzlebigste der drei Basen. Für ein Produkt mit fünf Jahren Versorgungspflicht bleiben zwei Wege, und beide sind teuer:
+
+1. **Den Releases folgen.** Jährlicher Rebase auf die neue LTS-Linie. Das hält die Sicherheitsarbeit beim Projekt, erzeugt aber jedes Jahr einen großflächigen Versionssprung über alle Pakete gleichzeitig. Nach Leitsatz 1 ist das der ungünstigste Fall: Der Aufwand entsteht nicht durch CVEs, sondern durch die Änderungsmenge, die eine Requalifizierung auslöst. In regulierten Kontexten nach 15.6 ist ein jährlicher Vollrebase in der Regel nicht darstellbar.
+2. **Einfrieren und selbst warten.** Buildroot-Revision festnageln und Sicherheitskorrekturen selbst einpflegen. Das ist genau das Regime aus 15.5, nur eben ab Jahr zwei statt ab Jahr zehn. Da Buildroot-Pakete dünn sind, im Wesentlichen Versionsnummer, Hashes, Konfiguration und Patchliste, ist der mechanische Aufwand je Paket gering; der Aufwand liegt vollständig in Recherche, Rückportierung und Test, also dort, wo bei Debian das Distributionsteam einspringt.
+
+Die zweite Variante ist bei kleiner Wartungsfläche durchaus tragfähig und ist der Grund, warum Buildroot in Produkten mit wenigen hundert Paketen weiterhin sinnvoll ist. Sie ist es nicht mehr, sobald der Userspace wächst: Ohne Distributionsquelle wächst die Zahl der selbst zu bewertenden Pakete linear, ohne dass irgendjemand vorfiltert.
+
+**Der Kernel bleibt davon unberührt.** Er wird in allen drei Modellen separat versorgt, und die Kadenzregel aus 6.3 sowie die SLTS-Option aus 15.5 gelten unverändert. Ein Buildroot-Setup mit CIP-SLTS-Kernel ist möglich und löst die Kernelhälfte des Problems; die Userspace-Hälfte bleibt Eigenwartung.
+
+### 17.5 Wo Buildroot trägt
+
+- **Schmaler, geschlossener Userspace.** Wenige hundert Pakete, keine Netzdienste außer den notwendigen, keine Laufzeitinstallation. Genau die Wartungsfläche, die 15.3 anstrebt.
+- **Sehr enge Ressourcenbudgets.** Ein minimales Image ohne Zusatzarbeit ist Buildroots Ausgangszustand, während es bei Yocto Konfigurationsarbeit und bei Debian praktisch nicht erreichbar ist.
+- **Genau eine Produktvariante.** Ohne Layer-Mechanik ist eine Basis mit vielen Varianten mühsam; eine Basis mit einer Variante ist einfacher als in Yocto.
+- **Team ohne BitBake-Kompetenz.** Die Einstiegshürde ist der praktisch wirksamste Vorteil, gerade in kleinen Organisationen, wo die Personalfrage aus 15.9 nicht durch Spezialisierung lösbar ist.
+- **Als zweites, schnelles Build.** Testfixtures, Prüfstandsimages und Werkzeugsysteme neben einem Yocto-Produktbuild, ohne dass sie an dessen Kadenz und Nachweispflichten hängen.
+
+### 17.6 Wo Buildroot nicht trägt
+
+- **Lange Horizonte nach Abschnitt 15.** Die Supportfrist erzwingt die Eigenwartung ab dem zweiten Jahr, und über 15 bis 25 Jahre summiert sich das auf ein Vielfaches dessen, was eine Yocto-LTS- oder ELTS-Basis erspart.
+- **Produktfamilien.** Mehrere Geräte aus einer gemeinsamen Basis mit unterschiedlichem Funktionsumfang sind das Problem, für das Layer und Overrides erfunden wurden. `BR2_EXTERNAL` und Konfigurationsfragmente decken das nur teilweise ab.
+- **Nachweisführung mit VEX als Regelfall.** Machbar, aber vollständig selbst zu bauen und ohne Kopplung an den gebauten Stand (17.3).
+- **Herstellergestützte SoCs.** Wo der Vendor-BSP nur als Yocto-Layer existiert, ist die Portierung nach Buildroot eigene Arbeit und geht bei jedem BSP-Update erneut an.
+- **Große Teams.** Ohne geteilten sstate-Cache und Hash-Equivalence-Server skaliert die Build-Infrastruktur schlechter, und die Reproduzierbarkeitsargumentation aus 3.2 muss anders geführt werden.
+- **Container- oder Teil-Updates.** Die Zwei-Geschwindigkeiten-Architektur aus 15.3 lässt sich mit Buildroot als Basisplattform bauen, aber die schnelle Hälfte kommt dann von woanders.
+
+### 17.7 Was sich am Referenz-Setup ändert
+
+| Abschnitt                  | Bei Buildroot-Basis                                                                                                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.1 Pinning                | Kein `bitbake-setup`-Gegenstück. Gepinnt wird über Buildroot-Git-Tag, `BR2_EXTERNAL`-Revision und die Paket-Hashdateien; das Manifest ist ein eigenes, kleines Artefakt          |
+| 3.2 Reproduzierbarkeit     | `BR2_REPRODUCIBLE` und `SOURCE_DATE_EPOCH` statt `OEEquivHash`. Der Nachweis läuft über den Vergleich zweier Image-Hashes, nicht über eine Equivalence-Datenbank                 |
+| 3.3 Source-Mirror          | `BR2_PRIMARY_SITE` mit `BR2_PRIMARY_SITE_ONLY`, befüllt über `make source`. Gleiche Begründung wie dort                                                                          |
+| 4 SBOM                     | Erzeugt aus `make show-info` und `make legal-info`, konvertiert nach SPDX oder CycloneDX. Die Datenqualitätsarbeit aus 4.3 entfällt nicht, sie verlagert sich auf die Konvertierung |
+| 5 VEX                      | Eigenes OpenVEX-Repository außerhalb des Build-Systems, plus CI-Prüfung auf Versionsübereinstimmung (17.3)                                                                        |
+| 6 CVE-Erkennung            | `make pkg-stats` ist die Build-Zeit-Sicht. Für den entkoppelten Nightly-Scan nach Abschnitt 2 ist ein SBOM-Scanner zwingend, weil `pkg-stats` einen Buildroot-Baum voraussetzt    |
+| 7 Triage                   | Unverändert im Verfahren, aber ohne Vorfilterung durch eine Distributionsquelle. Die Restmenge ist größer als bei Debian und vergleichbar mit Yocto                              |
+| 8 Registry                 | Unverändert; das Bündel enthält `defconfig`, Buildroot-Revision, `BR2_EXTERNAL`-Revision und `show-info.json` statt der Layer-Revisionen                                          |
+| 9 bis 12                   | Unverändert, die Nachweisführung ist basisunabhängig                                                                                                                             |
+| 18 OTA                     | A/B-Vollimage ist der einzige sinnvolle Weg, was die Auswahl aus 18.2 vereinfacht                                                                                                |
+
+### 17.8 Die drei Basen nebeneinander
+
+| Frage                                        | Yocto                              | Buildroot                            | Debian-basiert (16)                  |
+| -------------------------------------------- | ---------------------------------- | ------------------------------------ | ------------------------------------ |
+| Kleinstmögliches Image                       | klein, mit Konfigurationsaufwand   | klein, ohne Zusatzaufwand            | ab etwa 100 MB                       |
+| Compile-Zeit-Konfiguration und Hardening     | vollständig                        | vollständig                          | nur bei Eigenbau des Pakets          |
+| Custom-SoC und Vendor-BSP                    | Standardweg                        | eigene Arbeit                        | eigene Arbeit                        |
+| Produktvarianten aus einer Basis             | stark                              | schwach                              | mittel                               |
+| Wer leistet die Triage                       | Produktteam                        | Produktteam                          | Distribution, Rest beim Produktteam  |
+| Supportdauer der Basis                       | 4 Jahre                            | rund 1 Jahr                          | 5, mit ELTS 10 Jahre                 |
+| SBOM-Datenqualität ab Werk                   | mittel, purl ist Handarbeit        | gering, Konvertierung nötig          | hoch, `pkg:deb` ist eindeutig        |
+| VEX-Träger im Build vorhanden                | ja                                 | nein                                 | nein, aber kleinere Menge            |
+| Einstiegshürde und Personalverfügbarkeit     | hoch                               | niedrig                              | niedrig                              |
+
+**Entscheidungsregel.** Zuerst gilt die technische Achse aus 16.5, sie schließt aus. Danach entscheidet die Wartungsfläche:
+
+- **Buildroot**, wenn das Gerät klein und geschlossen ist, es genau eine Variante gibt und die Paketmenge so klein bleibt, dass Eigenwartung ab Jahr zwei tragbar ist.
+- **Yocto**, sobald Produktvarianten, Vendor-BSPs, eine längere Versorgungszusage oder ein Nachweisapparat mit VEX im Regelbetrieb dazukommen. Das ist der Normalfall für die in diesem Dokument betrachteten Produkte und der Grund, warum das Referenz-Setup darauf aufsetzt.
+- **Debian-basiert**, wenn Ressourcen und Hardware es zulassen und die Triage-Leistung der Distribution der ausschlaggebende Vorteil ist (16.3).
+
+Der Übergang Buildroot nach Yocto ist der teuerste der drei Wechsel, weil die Konfiguration nicht übertragbar ist: Eine `defconfig` hat kein Gegenstück in Layern und Rezepten, und der gesamte Bestand an eigenen Paketen ist neu zu schreiben. Der umgekehrte Weg ist ebenso wenig mechanisierbar. Diese Wahl ist damit noch stärker als die aus Abschnitt 16 eine Einmalentscheidung im Sinne von 15.5.
+
+## 18. Over-the-Air-Updates und ihre Bedeutung für die Security Maintenance
+
+### 18.1 Warum OTA die Voraussetzung und nicht die Ergänzung ist
+
+Alles in den Abschnitten 1 bis 17 erzeugt Wissen: welche Komponenten enthalten sind, welche Schwachstellen relevant sind, welcher Fix nötig ist. Nichts davon verändert den Zustand eines Geräts im Feld. Diese Lücke schließt allein der Update-Weg. **Ohne belastbaren Auslieferungskanal ist Schwachstellenmanagement eine Dokumentationsübung**, und die Wartungskadenz aus Abschnitt 10 beschreibt dann nur, wie schnell ein Fix gebaut wird, nicht wie schnell er wirkt.
 
 Regulatorisch ist der Kanal nicht optional:
 
@@ -1086,7 +1207,7 @@ Regulatorisch ist der Kanal nicht optional:
 
 Praktisch heißt das: Die Update-Fähigkeit ist eine Anforderung aus der Wartung an die Architektur, und sie fällt in derselben frühen Phase wie die Entscheidungen aus 15.2. Der Abschnitt steht am Ende, weil er auf den Teilen A bis C aufsetzt, nicht weil er nachgeordnet wäre; in der Entwurfsreihenfolge gehört er neben die Bauteilauswahl, und im Nachweismapping (Abschnitt 12) ist er als eigene CRA-Anforderung geführt.
 
-### 17.2 Verfahren
+### 18.2 Verfahren
 
 | Verfahren                        | Charakter                                                                                                        | Einordnung                                                                                                                |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -1097,9 +1218,9 @@ Praktisch heißt das: Die Update-Fähigkeit ist eine Anforderung aus der Wartung
 | **Container-/OCI-Updates**       | Nur die abgesetzte Einheit wird ersetzt                                                                          | Der Pfad für die schnelle Hälfte der Zwei-Geschwindigkeiten-Architektur aus 15.3                                          |
 | **Paketbasiert (`apt`, `opkg`)** | Einzelpakete im laufenden System                                                                                 | Für Produktgeräte ungeeignet: Der resultierende Zustand ist nicht mehr eindeutig und damit weder testbar noch nachweisbar |
 
-Yocto-seitig sind **RAUC** (`meta-rauc`), **SWUpdate** (`meta-swupdate`), **Mender** (`meta-mender`) und **Aktualizr/Uptane** (`meta-updater`) die verbreiteten Implementierungen; auf Debian-Basis (Abschnitt 16) kommen dieselben Werkzeuge zum Einsatz, RAUC und SWUpdate sind dort ebenso üblich.
+Yocto-seitig sind **RAUC** (`meta-rauc`), **SWUpdate** (`meta-swupdate`), **Mender** (`meta-mender`) und **Aktualizr/Uptane** (`meta-updater`) die verbreiteten Implementierungen; auf Debian-Basis (Abschnitt 16) kommen dieselben Werkzeuge zum Einsatz, RAUC und SWUpdate sind dort ebenso üblich. Buildroot (Abschnitt 17) liefert RAUC, SWUpdate und Mender als Pakete mit; da es keine Paketebene im Ziel gibt, bleibt dort nur das A/B-Vollimage.
 
-### 17.3 Der Update-Mechanismus ist selbst Angriffsfläche
+### 18.3 Der Update-Mechanismus ist selbst Angriffsfläche
 
 Ein Update-Kanal ist der direkteste Weg, beliebigen Code auf ein Gerät zu bringen. Er braucht deshalb dieselbe Sorgfalt wie die Fixes, die er ausliefert.
 
@@ -1108,7 +1229,7 @@ Ein Update-Kanal ist der direkteste Weg, beliebigen Code auf ein Gerät zu bring
 - **Uptane** ist im Automotive-Umfeld das etablierte Sicherheitsmodell für den Kanal selbst. Es trennt Image- und Director-Repository und adressiert damit Angriffe, die eine reine Signaturprüfung nicht abdeckt, insbesondere das Einfrieren von Updates und das Zusammenstellen inkonsistenter Versionsmengen über mehrere Steuergeräte.
 - **Zustandsbedingungen.** Ein Update darf den sicheren Betrieb nicht unterbrechen. Automotive verlangt definierte Fahrzeugzustände und die Zustimmung des Halters, Medizintechnik den ungestörten klinischen Betrieb und in aller Regel die Freigabe des Betreibers. Beides begrenzt die erreichbare Ausrollgeschwindigkeit und gehört in die Reaktionszeitzusage.
 
-### 17.4 Was OTA an der Wartungsstrategie ändert
+### 18.4 Was OTA an der Wartungsstrategie ändert
 
 - **Die Reaktionszeit wird messbar und endet nicht beim Release.** Eine SSVC-Kategorie `Act` mit einer Zusage von 14 Tagen ist wertlos, wenn der Rollout drei Monate braucht. Die relevante Kennzahl ist nicht „Fix verfügbar", sondern **Zeit von der Bewertung bis zur Abdeckung eines definierten Flottenanteils**. Sie gehört ins Reporting nach Abschnitt 9.1.
 - **Die Flotte konvergiert nie vollständig.** Geräte sind offline, abgeschaltet, außer Betrieb oder verweigern das Update. Es sind dauerhaft mehrere Softwarestände im Feld zu versorgen, was den Punkt aus 15.9 zusätzlich verschärft. Die Verknüpfung der Registry mit der Feldbestandsliste (Abschnitt 8) ist deshalb keine Kür: Ohne sie ist im Incident nicht bestimmbar, welche Geräte den Fix tatsächlich haben.
@@ -1117,7 +1238,7 @@ Ein Update-Kanal ist der direkteste Weg, beliebigen Code auf ein Gerät zu bring
 - **Der Update-Weg altert mit.** Server-Endpunkte, TLS-Konfigurationen, Zertifikate und Protokollversionen halten keine 25 Jahre. Der Client auf dem Gerät muss mit einem Backend sprechen können, das mehrfach modernisiert wurde; das ist ein Kompatibilitätsversprechen, das beim Entwurf gegeben und dokumentiert werden muss.
 - **Slot-Größe begrenzt die Wartungsdauer.** Die A/B-Aufteilung verdoppelt den Flash-Bedarf und wird zur Produktionseinführung festgelegt. Zusammen mit dem Punkt aus 15.2 folgt daraus: Die zum Serienstart reservierte Slot-Reserve bestimmt, wie lange Fixes überhaupt noch ausrollbar sind.
 
-### 17.5 Konsequenzen für das Referenz-Setup
+### 18.5 Konsequenzen für das Referenz-Setup
 
 - **Das Update-Bundle ist ein Release-Artefakt.** Es gehört signiert und unveränderlich in das Registry-Bündel aus Abschnitt 8, zusammen mit der Bundle-Signatur, der verwendeten Schlüsselkennung und der Zielversionsangabe. Ein SBOM ohne das zugehörige Bundle beschreibt einen Stand, der nie ausrollbar war.
 - **Die getrennte Security-Release-Linie aus Abschnitt 12 muss sich im Kanal abbilden.** Getrennte Bundles und getrennte Freigabewege, nicht nur getrennte Git-Zweige. Sonst ist die Trennung gegenüber Zulassungsstelle und Kunde nicht belegbar, und die Freistellung aus 15.6 geht verloren.
@@ -1133,7 +1254,7 @@ registry/my-product/1.4.2/
 └── rollout-policy.json       # Zielgruppe, Staffelung, Zustandsbedingungen
 ```
 
-### 17.6 Stolperfallen
+### 18.6 Stolperfallen
 
 - **Update-Mechanismus erst nach dem Sicherheitskonzept entworfen.** Anti-Rollback, Schlüsselerneuerung und Slot-Größe sind danach nicht mehr korrigierbar.
 - **Signaturprüfung im Userspace ohne verankerte Kette.** Ohne Secure Boot bis zum prüfenden Code ist die Bundle-Signatur eine Formalie.
@@ -1187,7 +1308,15 @@ Zur eigenen Paketwartung und CI (Abschnitt 16.8):
 - [Security Tracker: Datenrepository](https://salsa.debian.org/security-tracker-team/security-tracker)
 - [Open Build Service](https://openbuildservice.org/) als Alternative ab größerer Paketmenge
 
-Zu OTA-Updates (Abschnitt 17):
+Zu Buildroot als Alternative (Abschnitt 17):
+
+- [Buildroot](https://buildroot.org/) und [The Buildroot user manual](https://buildroot.org/downloads/manual/manual.html)
+- [Buildroot: Releases und LTS-Linien](https://buildroot.org/download.html)
+- [Buildroot `pkg-stats`: Paket- und CVE-Übersicht des Projekts](https://autobuild.buildroot.net/stats/)
+- Buildroot-Handbuch, Abschnitte *Legal notice and licensing* (`make legal-info`), *Reproducible builds* (`BR2_REPRODUCIBLE`) und *Download infrastructure* (`BR2_PRIMARY_SITE`)
+- *Mastering Embedded Linux Programming*, Vasquez/Simmonds, 3. Aufl. 2021, Kapitel 6 *Selecting a Build System*, S. 165 ff. und S. 179 zu `make legal-info`
+
+Zu OTA-Updates (Abschnitt 18):
 
 - [RAUC](https://rauc.io/) und [`meta-rauc`](https://github.com/rauc/meta-rauc)
 - [SWUpdate](https://sbabic.github.io/swupdate/) und [`meta-swupdate`](https://github.com/sbabic/meta-swupdate)
